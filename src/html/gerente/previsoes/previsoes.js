@@ -5,7 +5,6 @@ const COR_AZUL = "#03C8FF";
 
 const CORES_MAPA = ["#142235", "#1D3B63", "#2875A8", "#F5C542", "#FF6B6B"];
 const CORES_TEXTO_MAPA = ["#99add8", "#E6EBF5", "#FFFFFF", "#2A2000", "#2A0505"];
-textContent = ["#f2f4f7"];
 
 let grafico = null;
 let usandoDadosSimulados = false;
@@ -13,7 +12,25 @@ let dadosSimulados = null;
 
 document.addEventListener("DOMContentLoaded", iniciar);
 
+function configurarMenuLateral() {
+    const botao = document.getElementById("btn-hamburguer");
+    const menu = document.getElementById("sidebar");
+    const fundo = document.getElementById("sidebar-overlay");
+
+    if (!botao || !menu || !fundo) return;
+
+    function alternarMenu() {
+        menu.classList.toggle("-translate-x-full");
+        fundo.classList.toggle("hidden");
+    }
+
+    botao.addEventListener("click", alternarMenu);
+    fundo.addEventListener("click", alternarMenu);
+}
+
 async function iniciar() {
+    configurarMenuLateral();
+
     if (!exigirGerente()) return;
 
     carregarNomeDoUsuario();
@@ -591,8 +608,7 @@ function numeroBR(valor) {
     return String(valor).replace(".", ",");
 }
 
-// Coluna "Temp. do ambiente": média da temperatura externa (Open-Meteo, coletada pelo script)
-// e a taxa de leituras com anomalia quando estava quente x nas demais.
+
 function textoTemperatura(modelo, etl) {
     const t = modelo.temperatura;
     if (!t || etl.status !== "ok") {

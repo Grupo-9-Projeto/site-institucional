@@ -89,7 +89,7 @@ site-institucional/
         ├── gerente/                # Perfil gerente
         │   ├── home.html, relatorio.html, script.js (sidebar + relatório)
         │   ├── previsoes/          # previsoes.js, calculos-previsoes.js, previsoes-dados.json
-        │   ├── chamados/           # index.html, detalheChamado.html, script.js
+        │   ├── chamados/           # index.html, script.js (lista única, sem tela de detalhe)
         │   ├── empresas/           # CRUD de empresas; equipamentos/ e equipamentos/componentes/
         │   ├── funcionarios/
         │   └── configuracoes/
@@ -338,6 +338,7 @@ Algumas telas usam dados simulados. **Não os apresente como dados reais** nem o
 |---|---|
 | `gerente/previsoes/previsoes-dados.json` | Se `/previsoes/chamados` falhar, a tela usa esse JSON (campo `usandoDadosSimulados`) |
 | `analista/home/equipamento-mock.json` | Exemplo da estrutura esperada do painel de equipamento |
+| `gerente/script.js` (Home) | **Sem dados de exemplo.** A home mostra "Carregando" até `/thabata/home` responder e, se falhar, exibe mensagem de erro (nunca números inventados) |
 | `gerente/script.js` (Gerar relatório) | `carregarDadosRelatorio()` tenta ler `./dados.json`, **que não existe no repositório**, e cai para uma lista fixa embutida no script (empresas e equipamentos de exemplo). O CSV exportado sai desses dados |
 
 Ao trabalhar numa dessas telas, deixe claro ao usuário que os números são simulados quando for o caso.
