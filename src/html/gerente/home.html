@@ -43,29 +43,26 @@
                 <p class="text-lg font-bold" id="nome_title"></p>
             </div>
 
-            <nav class="flex flex-col py-3">
+            <nav class="flex flex-col py-4">
                 <a href="./home.html"
-                    class="px-6 py-3 text-sm font-bold text-light-blue border-l-2 border-light-blue bg-light-blue/5 transition-element">Home</a>
+                    class="px-6 py-3.5 text-sm font-bold text-light-blue border-l-2 border-light-blue bg-light-blue/5 transition-element" aria-current="page">Home</a>
                 <a href="./previsoes/previsoes.html"
-                    class="px-6 py-3 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Previsões</a>
+                    class="px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Previsões</a>
                 <a href="./empresas/index.html"
-                    class="px-6 py-3 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Empresas</a>
+                    class="px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Empresas</a>
                 <a href="./funcionarios/index.html"
-                    class="px-6 py-3 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Funcionários</a>
+                    class="px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Funcionários</a>
                 <a href="./chamados/index.html"
-                    class="px-6 py-3 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Histórico
-                    de Chamados</a>
+                    class="px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Histórico de Chamados</a>
                 <a href="./relatorio.html"
-                    class="px-6 py-3 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Gerar
-                    Relatório</a>
+                    class="px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Gerar Relatório</a>
             </nav>
         </div>
 
-        <div class="border-t border-white/10 py-3 shrink-0">
+        <div class="border-t border-white/10 py-4 shrink-0">
             <a href="./configuracoes/index.html"
-                class="block px-6 py-3 text-sm text-white/40 hover:text-white transition-element">Configurações</a>
-            <a onclick="abrirModal()"
-                class="cursor-pointer block px-6 py-3 text-sm text-white/40 hover:text-red-500 transition-element">Sair</a>
+                class="block px-6 py-3.5 text-sm text-white/40 hover:text-white transition-element">Configurações</a>
+            <a onclick="sair()" class="cursor-pointer block px-6 py-3.5 text-sm text-white/40 hover:text-red-500 transition-element">Sair</a>
         </div>
 
     </aside>
@@ -183,29 +180,6 @@
 
         </div>
     </main>
-
-    <div id="modal" class="hidden fixed inset-0 bg-black/60 z-50 items-center justify-center p-4">
-        <div class="bg-[#0D1924] border border-white/10 rounded-2xl w-full max-w-md p-6 flex flex-col gap-4 shadow-xl">
-            <div class="flex justify-between items-center pb-3 border-b border-white/10">
-                <h3 class="text-lg font-bold text-white">Confirmar Saída</h3>
-                <button type="button" onclick="fecharModal()"
-                    class="text-white/60 hover:text-white cursor-pointer text-xl font-bold">&times;</button>
-            </div>
-            <p class="text-sm text-white/70">
-                Tem certeza de que deseja encerrar a sua sessão?
-            </p>
-            <div class="flex justify-end gap-3 pt-3">
-                <button type="button" onclick="fecharModal()"
-                    class="px-4 py-2 rounded-lg text-xs font-semibold border border-white/15 text-white/70 hover:bg-white/5 cursor-pointer transition-colors">
-                    Cancelar
-                </button>
-                <a href="../../login.html"
-                    class="px-4 py-2 rounded-lg text-xs font-semibold bg-red-500 hover:bg-red-600 text-white cursor-pointer transition-colors flex items-center justify-center">
-                    Sim, Sair
-                </a>
-            </div>
-        </div>
-    </div>
 
 </body>
 

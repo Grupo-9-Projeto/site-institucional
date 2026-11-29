@@ -26,22 +26,6 @@ if (btnHamburguer && sidebar && overlay) {
     overlay.addEventListener('click', fecharSidebar);
 }
 
-const modal = document.getElementById('modal');
-
-function abrirModal() {
-    if (!modal) return;
-
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-}
-
-function fecharModal() {
-    if (!modal) return;
-
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-}
-
 let dados = [];
 let empresaSelecionada = "";
 let equipamentoSelecionado = "";

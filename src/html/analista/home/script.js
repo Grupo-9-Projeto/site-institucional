@@ -730,12 +730,39 @@ function carregarEquipamento() {
 }
 
 
+function configurarBreadcrumbsRelatorio(empresaId, dispositivoId, nomeEmpresa, nomeDispositivo) {
+    const empresaValida = empresaId != null && String(empresaId).trim() !== "";
+    const dispositivoValido = dispositivoId != null && String(dispositivoId).trim() !== "";
+
+    const breadcrumbEmpEl = document.querySelector("#empresa-breadcrumb");
+    if (breadcrumbEmpEl && empresaValida) {
+        breadcrumbEmpEl.href =
+            `IndividualJoao/equipamentos.html?idEmpresa=${encodeURIComponent(empresaId)}`;
+        if (nomeEmpresa) breadcrumbEmpEl.textContent = nomeEmpresa;
+    }
+
+    const breadcrumbEqEl = document.querySelector("#equipamento-breadcrumb");
+    if (breadcrumbEqEl && empresaValida && dispositivoValido) {
+        breadcrumbEqEl.href =
+            `equipamento.html?idEmpresa=${encodeURIComponent(empresaId)}` +
+            `&idEquipamento=${encodeURIComponent(dispositivoId)}`;
+        if (nomeDispositivo) breadcrumbEqEl.textContent = nomeDispositivo;
+    }
+}
+
 async function carregarRelatorioAlerta() {
 
     console.count("[DEBUG] carregarRelatorioAlerta executada");
 
     const parametros = new URLSearchParams(window.location.search);
     const alertaId = parametros.get("alerta");
+
+    // A URL antiga do relatório traz empresa/equipamento. Configura os links
+    // antes da chamada à API para não deixar breadcrumbs quebrados em caso de erro.
+    configurarBreadcrumbsRelatorio(
+        parametros.get("empresa"),
+        parametros.get("equipamento")
+    );
 
     if (!alertaId || !/^\d+$/.test(alertaId)) {
         mostrarErroRelatorio("Identificador do alerta inválido.");
@@ -767,19 +794,13 @@ async function carregarRelatorioAlerta() {
     // Normaliza a severidade recebida do backend.
     const severidade = normalizarSeveridade(alerta.severidade);
 
-    // Breadcrumbs.
-    const breadcrumbEmpEl = document.querySelector("#empresa-breadcrumb");
-    const breadcrumbEqEl = document.querySelector("#equipamento-breadcrumb");
-
-    if (breadcrumbEmpEl) {
-        breadcrumbEmpEl.textContent = empresa.nome;
-        breadcrumbEmpEl.href = `../home/IndividualJoao/empresa.html?empresa=${empresa.id}`;
-    }
-
-    if (breadcrumbEqEl) {
-        breadcrumbEqEl.textContent = dispositivo.nome;
-        breadcrumbEqEl.href = `../home/equipamento.html?empresa=${empresa.id}&equipamento=${dispositivo.id}`;
-    }
+    // Os IDs vindos da API têm prioridade sobre o fallback da URL.
+    configurarBreadcrumbsRelatorio(
+        empresa.id ?? empresa.id_empresa,
+        dispositivo.id ?? dispositivo.id_dispositivo,
+        empresa.nome,
+        dispositivo.nome
+    );
 
     // Dados principais do alerta.
     const tituloEl = document.querySelector("#alerta-titulo");
