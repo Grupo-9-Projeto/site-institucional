@@ -431,41 +431,16 @@ const HOME_BADGE_ESTILO = {
     }
 };
 
-function gerarDadosMockadosHome() {
-    return {
-        empresasPoucosFuncionarios: [
-            { nome: "Santander", funcionarios: 1, status: "Ativa" },
-            { nome: "Bradesco", funcionarios: 2, status: "Ativa" },
-            { nome: "Itaú", funcionarios: 2, status: "Ativa" },
-            { nome: "Safra", funcionarios: 3, status: "Suspensa" },
-            { nome: "BTG Pactual", funcionarios: 4, status: "Ativa" },
-            { nome: "XP Investimentos", funcionarios: 5, status: "Inativa" }
-        ],
-        chamados: {
-            emAberto: 9,
-            emAtendimento: 6,
-            resolvidos: 8,
-            criticosEmAberto: 2
-        },
-        slas: {
-            disponibilidade: 11,
-            resolucao: 7,
-            tempoResposta: 5
-        }
-    };
-}
-
 function normalizarDadosHome(bruto) {
-    const mock = gerarDadosMockadosHome();
-    if (!bruto || typeof bruto !== "object") return mock;
-
-    const origem = bruto.dados && typeof bruto.dados === "object" ? bruto.dados : bruto;
+    const origem = bruto && typeof bruto === "object"
+        ? (bruto.dados && typeof bruto.dados === "object" ? bruto.dados : bruto)
+        : {};
 
     const listaEmpresas = Array.isArray(origem.empresasPoucosFuncionarios)
         ? origem.empresasPoucosFuncionarios
         : Array.isArray(origem.empresas)
             ? origem.empresas
-            : mock.empresasPoucosFuncionarios;
+            : [];
 
     return {
         empresasPoucosFuncionarios: listaEmpresas
@@ -476,15 +451,15 @@ function normalizarDadosHome(bruto) {
             }))
             .sort((a, b) => a.funcionarios - b.funcionarios),
         chamados: {
-            emAberto: Number(origem.chamados?.emAberto ?? origem.chamados?.em_aberto ?? mock.chamados.emAberto),
-            emAtendimento: Number(origem.chamados?.emAtendimento ?? origem.chamados?.em_atendimento ?? mock.chamados.emAtendimento),
-            resolvidos: Number(origem.chamados?.resolvidos ?? origem.chamados?.resolvidos ?? mock.chamados.resolvidos),
-            criticosEmAberto: Number(origem.chamados?.criticosEmAberto ?? origem.chamados?.criticos_em_aberto ?? mock.chamados.criticosEmAberto)
+            emAberto: Number(origem.chamados?.emAberto ?? origem.chamados?.em_aberto ?? 0),
+            emAtendimento: Number(origem.chamados?.emAtendimento ?? origem.chamados?.em_atendimento ?? 0),
+            resolvidos: Number(origem.chamados?.resolvidos ?? 0),
+            criticosEmAberto: Number(origem.chamados?.criticosEmAberto ?? origem.chamados?.criticos_em_aberto ?? 0)
         },
         slas: {
-            disponibilidade: Number(origem.slas?.disponibilidade ?? mock.slas.disponibilidade),
-            resolucao: Number(origem.slas?.resolucao ?? mock.slas.resolucao),
-            tempoResposta: Number(origem.slas?.tempoResposta ?? origem.slas?.tempo_resposta ?? mock.slas.tempoResposta)
+            disponibilidade: Number(origem.slas?.disponibilidade ?? 0),
+            resolucao: Number(origem.slas?.resolucao ?? 0),
+            tempoResposta: Number(origem.slas?.tempoResposta ?? origem.slas?.tempo_resposta ?? 0)
         }
     };
 }
@@ -860,32 +835,50 @@ function renderizarHomeHolistica(dadosHome) {
         }
     }
 
-    const referenciaEl = document.getElementById("referencia");
-    if (referenciaEl) {
-        const agora = new Date();
-        referenciaEl.textContent = `Atualizado em ${agora.toLocaleDateString("pt-BR")}, ${agora.toLocaleTimeString("pt-BR")}`;
-    }
+   
 }
 
 async function inicializarHome() {
     const gridHome = document.getElementById("grid-esferas-home");
     if (!gridHome) return;
 
-    const dadosMock = gerarDadosMockadosHome();
-    renderizarHomeHolistica(dadosMock);
-
     if (typeof apiFetch !== "function") return;
 
     const resposta = await chamarApi("/thabata/home", "GET");
-    if (resposta.ok && resposta.dados) {
-        renderizarHomeHolistica(resposta.dados);
+
+    if (resposta.status === 401) return;
+
+    if (!resposta.ok || !resposta.dados) {
+        mostrarErroHome();
+        return;
     }
 
+    renderizarHomeHolistica(resposta.dados);
+
     window.addEventListener("resize", () => {
-        const atual = resposta.ok && resposta.dados ? normalizarDadosHome(resposta.dados) : dadosMock;
+        const atual = normalizarDadosHome(resposta.dados);
         renderizarGraficoSlas(atual.slas);
         renderizarGraficoChamados(atual.chamados);
     });
+}
+
+function mostrarErroHome() {
+    const textoFaixaEl = document.getElementById("texto-faixa-home");
+    if (textoFaixaEl) {
+        textoFaixaEl.textContent = "Não foi possível carregar os indicadores. Tente novamente em instantes.";
+    }
+
+    const referenciaEl = document.getElementById("referencia");
+    if (referenciaEl) referenciaEl.textContent = "Dados indisponíveis";
+
+    const tbody = document.getElementById("tabela-empresas-poucos-funcionarios");
+    if (tbody) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="2" class="py-2.5 px-3 text-white/60">Não foi possível carregar as empresas.</td>
+            </tr>
+        `;
+    }
 }
 
 document.addEventListener("DOMContentLoaded", () => {

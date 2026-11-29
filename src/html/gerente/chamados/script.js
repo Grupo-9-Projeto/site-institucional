@@ -116,9 +116,6 @@ document.addEventListener('DOMContentLoaded', () => {
         atualizarTabela();
     }
 
-    if (document.getElementById('detalhes-chamado-container')) {
-        carregarDetalhesChamado();
-    }
 });
 
 function formatarData(iso) {
@@ -327,8 +324,7 @@ function renderizarTabela(lista) {
         const statusClass = STATUS_CLASSES[item.status] || "bg-gray-800 text-gray-300";
 
         return `
-            <tr class="h-14 border-b border-white/10 hover:bg-white/[0.04] transition-element cursor-pointer"
-                onclick="window.location.href='detalheChamado.html?id=${encodeURIComponent(item.id)}'">
+            <tr class="h-14 border-b border-white/10">
                 <td class="py-3 px-5 font-bold text-light-blue whitespace-nowrap">${item.id}</td>
                 <td class="py-3 px-5 text-white/80 whitespace-nowrap">${formatarData(item.data)}</td>
                 <td class="py-3 px-5 text-white font-medium whitespace-nowrap">${item.empresa}</td>
@@ -345,75 +341,4 @@ function renderizarTabela(lista) {
             </tr>
         `;
     }).join("");
-}
-
-function carregarDetalhesChamado() {
-    const container = document.getElementById('detalhes-chamado-container');
-    if (!container) return;
-
-    const urlParams = new URLSearchParams(window.location.search);
-    const idParam = urlParams.get('id') || "SLA-031";
-
-    const chamado = dadosChamados.find(c => c.id === idParam) || dadosChamados[0];
-
-    const isCritico = chamado.prioridade === 'Crítico';
-    const corPrioridade = isCritico ? 'bg-red-900/30 text-red-400 border-red-800' : 'bg-amber-500/20 text-amber-400 border-amber-500/40';
-    const corStatus = STATUS_CLASSES[chamado.status] || "bg-gray-800 text-gray-300";
-
-    container.innerHTML = `
-        <div class="mb-6 font-poppins">
-            <p class="text-xs text-white/60 mb-1">
-                <a href="index.html" class="hover:text-white transition-element cursor-pointer">Histórico de Chamados</a> &gt; <span class="text-white font-semibold">${chamado.id}</span>
-            </p>
-            <h1 class="text-2xl font-bold text-white mb-1">Detalhes da Violação</h1>
-            <p class="text-xs text-white/60">${chamado.equipamento} — ${chamado.empresa}</p>
-        </div>
-
-        <div class="flex flex-wrap gap-2 mb-6 font-poppins">
-            <span class="px-3 py-1 text-xs font-semibold rounded ${corStatus}">
-                ${chamado.status}
-            </span>
-            <span class="px-3 py-1 text-xs font-semibold rounded border ${corPrioridade}">
-                ● ${chamado.prioridade}
-            </span>
-        </div>
-
-        <div class="bg-[#0D1924] rounded-2xl border border-white/10 overflow-hidden mb-6 shadow-xl">
-            <div class="flex justify-between items-center py-3.5 px-5 border-b border-white/10 text-sm">
-                <span class="text-white/60 font-medium">ID da Violação</span>
-                <span class="text-white font-semibold">${chamado.id}</span>
-            </div>
-            <div class="flex justify-between items-center py-3.5 px-5 border-b border-white/10 text-sm">
-                <span class="text-white/60 font-medium">Data</span>
-                <span class="text-white font-semibold">${formatarData(chamado.data)}</span>
-            </div>
-            <div class="flex justify-between items-center py-3.5 px-5 border-b border-white/10 text-sm">
-                <span class="text-white/60 font-medium">Empresa</span>
-                <span class="text-white font-semibold">${chamado.empresa}</span>
-            </div>
-            <div class="flex justify-between items-center py-3.5 px-5 border-b border-white/10 text-sm">
-                <span class="text-white/60 font-medium">Equipamento</span>
-                <span class="text-white font-semibold">${chamado.equipamento}</span>
-            </div>
-            <div class="flex justify-between items-center py-3.5 px-5 border-b border-white/10 text-sm">
-                <span class="text-white/60 font-medium">Tipo de SLA</span>
-                <span class="text-white font-semibold">${chamado.tipo_sla}</span>
-            </div>
-            <div class="flex justify-between items-center py-3.5 px-5 border-b border-white/10 text-sm">
-                <span class="text-white/60 font-medium">Chamado Vinculado</span>
-                <span class="text-white font-semibold">${chamado.chamado_vinculado}</span>
-            </div>
-            <div class="flex justify-between items-center py-3.5 px-5 text-sm">
-                <span class="text-white/60 font-medium">Responsável</span>
-                <span class="text-white font-semibold">${chamado.responsavel}</span>
-            </div>
-        </div>
-
-        <div class="bg-[#0D1924] p-5 rounded-2xl border border-white/10 font-poppins shadow-xl">
-            <h3 class="text-xs font-bold text-white/60 uppercase tracking-wider mb-2">Descrição da Ocorrência</h3>
-            <p class="text-sm text-white/80 leading-relaxed">
-                ${chamado.descricao}
-            </p>
-        </div>
-    `;
 }
