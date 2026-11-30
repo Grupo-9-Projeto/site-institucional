@@ -36,8 +36,9 @@
 
             <div class="px-6 py-6 border-b border-white/10 shrink-0">
                 <div id="foto_usuario"
-                    class="size-12 rounded-full grid place-items-center bg-main-purple border-2 border-[#2d3a6b] text-light-blue text-xl font-bold">
-                    
+                    class="size-12 shrink-0 overflow-hidden rounded-full grid place-items-center bg-main-purple border-2 border-[#2d3a6b] text-light-blue text-xl font-bold">
+                    <span data-avatar-letra></span>
+                    <img data-avatar-foto alt="Foto de perfil" class="hidden size-full object-cover">
                 </div>
                 <p class="mt-3 text-white/60">Olá,</p>
                 <p class="text-lg font-bold" id="nome_title"></p>
@@ -68,8 +69,8 @@
                 <div class="flex flex-wrap items-center gap-7 px-7 py-[34px]">
                     <div class="relative size-[100px] shrink-0">
                         <div class="size-full overflow-hidden rounded-full grid place-items-center bg-main-purple border-2 border-[#2d3a6b] text-light-blue text-5xl font-bold">
-                            <span data-avatar-letra>C</span>
-                            <img data-avatar-foto src="" alt="Foto de perfil" class="hidden size-full object-cover">
+                            <span data-avatar-letra></span>
+                            <img data-avatar-foto alt="Foto de perfil" class="hidden size-full object-cover">
                         </div>
                         <button type="button" id="icone-editar-foto" aria-label="Alterar foto"
                             class="absolute bottom-0 right-0 grid size-[30px] place-items-center rounded-full bg-light-blue text-main-blue border-2 border-[#0D1924] cursor-pointer hover:brightness-110 transition-element">
@@ -82,8 +83,8 @@
                         </button>
                     </div>
                     <div>
-                        <p id="nome-card" class="text-xl font-bold">Cláudio Lopes</p>
-                        <p id="email-card" class="mt-1 text-sm text-gray-400">claudio@gmail.com</p>
+                        <p id="nome-card" class="text-xl font-bold"></p>
+                        <p id="email-card" class="mt-1 text-sm text-gray-400"></p>
                         <button type="button" id="botao-foto"
                             class="mt-3 rounded-md border border-white/15 bg-[#09121B] px-5 py-2.5 text-[13px] font-semibold text-white/80 cursor-pointer hover:border-white/30 hover:text-white transition-element">Alterar
                             Foto</button>
@@ -100,7 +101,7 @@
                 <div class="px-7 py-7">
                     <label for="input-nome" class="block text-[13px] font-semibold text-white/50">Nome completo</label>
                     <div class="mt-2.5 flex gap-3.5">
-                        <input type="text" id="input-nome" value="Cláudio Lopes" readonly
+                        <input type="text" id="input-nome" readonly
                             class="h-[63px] min-w-0 flex-1 rounded-lg border border-white/15 bg-[#09121B] px-[18px] text-[15px] text-white focus:outline-none">
                         <button type="button" id="botao-alterar-nome"
                             class="h-[63px] w-[118px] shrink-0 rounded-lg border border-white/15 bg-[#09121B] px-4 text-center text-[13px] font-semibold leading-snug text-white/80 cursor-pointer hover:border-white/30 hover:text-white transition-element">Alterar
@@ -108,7 +109,7 @@
                     </div>
 
                     <label for="input-email" class="mt-5 block text-[13px] font-semibold text-white/50">E-mail</label>
-                    <input type="email" id="input-email" value="claudio@gmail.com" readonly
+                    <input type="email" id="input-email" readonly
                         class="mt-2.5 h-[49px] w-full rounded-lg border border-white/15 bg-[#09121B] px-[18px] text-[15px] text-white focus:outline-none">
                 </div>
             </section>

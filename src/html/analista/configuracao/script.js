@@ -15,11 +15,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-const CHAVE_PERFIL = "argos-gerente-perfil";
-const CHAVE_NOTIFICACOES = "argos-gerente-notificacoes";
+const CHAVE_PERFIL = "argos-analista-perfil";
+const CHAVE_NOTIFICACOES = "argos-analista-notificacoes";
 const TAMANHO_MAXIMO_FOTO = 5 * 1024 * 1024;
 
-let perfil = { nome: "Vivian Silva", foto: "" };
+let perfil = { nome: "", foto: "" };
 let notificacoes = { alertasCriticos: true, violacoesSla: true, resumoDiario: false };
 
 
@@ -53,16 +53,19 @@ function mostrarMensagem(id, texto) {
 
 
 function renderizarPerfil() {
-    porId("nome-card").textContent = perfil.nome;
-    porId("input-nome").value = perfil.nome;
-    porId("nome-sidebar").textContent = perfil.nome.split(" ")[0];
+    const inicial = (perfil.nome || "").trim().charAt(0).toUpperCase();
 
-   
+    if (perfil.nome) {
+        porId("nome-card").textContent = perfil.nome;
+        porId("input-nome").value = perfil.nome;
+    }
+
     document.querySelectorAll("[data-avatar-foto]").forEach(imagem => {
         if (perfil.foto) imagem.src = perfil.foto;
         imagem.classList.toggle("hidden", !perfil.foto);
     });
     document.querySelectorAll("[data-avatar-letra]").forEach(letra => {
+        letra.textContent = inicial;
         letra.classList.toggle("hidden", Boolean(perfil.foto));
     });
 }
@@ -187,7 +190,7 @@ function renderizarNotificacoes() {
 function alternarNotificacao(botao) {
     const chave = botao.dataset.notificacao;
     notificacoes[chave] = !notificacoes[chave];
-    salvar(CHAVE_NOTIFICACOES, notificacoes); // só preferência local: nenhum e-mail é enviado ou bloqueado
+    salvar(CHAVE_NOTIFICACOES, notificacoes); 
     renderizarNotificacoes();
 }
 
@@ -203,7 +206,7 @@ function confirmarDesativacao() {
 
 
 function configurarEventos() {
-    porId("botao-foto").addEventListener("click", () => porId("arquivo-foto").click());
+    porId("botao-foto")?.addEventListener("click", () => porId("arquivo-foto").click());
     porId("icone-editar-foto").addEventListener("click", () => porId("arquivo-foto").click());
     porId("arquivo-foto").addEventListener("change", escolherFoto);
 
@@ -241,23 +244,19 @@ async function chamarApi(caminho, metodo, corpo) {
     }
 }
 
-async function carregarInformacoesUsuario(){
-    let nome_title = document.getElementById("nome_title");
-    let foto = document.getElementById("foto_usuario");
-    let nome_card = document.getElementById("nome-card");
-    let email_card = document.getElementById("email-card");
-    let input_nome = document.getElementById("input-nome");
-    let input_email = document.getElementById("input-email");
-
+async function carregarInformacoesUsuario() {
     const resposta = await chamarApi("/usuarios/informacoes_usuario", "GET");
 
+    if (!resposta.ok || !resposta.dados || !resposta.dados[0]) return;
 
-    nome_title.textContent = resposta.dados[0].nome;
-    foto.textContent = resposta.dados[0].nome[0];
-    nome_card.textContent = resposta.dados[0].nome 
-    email_card.textContent = resposta.dados[0].email;
-    input_nome.value = resposta.dados[0].nome;
-    input_email.value = resposta.dados[0].email;
+    const usuario = resposta.dados[0];
+    perfil.nome = usuario.nome;
+
+    porId("nome_title").textContent = usuario.nome;
+    porId("email-card").textContent = usuario.email;
+    porId("input-email").value = usuario.email;
+
+    renderizarPerfil();
 }
 document.addEventListener('DOMContentLoaded', () => {
    carregarInformacoesUsuario();
@@ -265,6 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function iniciar() {
     perfil = ler(CHAVE_PERFIL, perfil);
+    perfil.nome = ""; 
     notificacoes = ler(CHAVE_NOTIFICACOES, notificacoes);
 
     renderizarPerfil();
