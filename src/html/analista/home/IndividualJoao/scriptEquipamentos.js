@@ -1,6 +1,21 @@
 document.addEventListener('DOMContentLoaded', () => {
     if (!exigirAnalista()) return;
 
+    const btnHamburguer = document.getElementById('btn-hamburguer');
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebar-overlay');
+
+    function toggleMenu() {
+        if (!sidebar || !overlay) return;
+        sidebar.classList.toggle('-translate-x-full');
+        overlay.classList.toggle('hidden');
+    }
+
+    if (btnHamburguer && overlay) {
+        btnHamburguer.addEventListener('click', toggleMenu);
+        overlay.addEventListener('click', toggleMenu);
+    }
+
     carregarEquipamentosEmpresa();
     carregarInformacoesUsuario();
 });
