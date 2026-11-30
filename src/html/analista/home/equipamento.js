@@ -114,14 +114,13 @@ function criarTooltipGrafico() {
     window.addEventListener("resize", esconderTooltipGrafico, { passive: true });
 }
 
-function mostrarTooltipGrafico(alvo, dia, valor, cor) {
+function mostrarTooltipGrafico(alvo, rotulo, valor, cor) {
     if (!tooltipGraficoEl) criarTooltipGrafico();
 
-    let dataFormatada = dataBr(dia);
     let mediaFormatada = formatarNumero(valor, 1) + "%";
 
     tooltipGraficoEl.innerHTML = `
-        <div class="text-[11px] font-medium text-white/60 leading-tight">${escapeHTML(dataFormatada)}</div>
+        <div class="text-[11px] font-medium text-white/60 leading-tight">${escapeHTML(rotulo)}</div>
         <div class="mt-1 flex items-center gap-1.5 leading-tight">
             <span class="inline-block w-2 h-2 rounded-full shrink-0" style="background-color: ${cor};"></span>
             <span class="text-white/75">Média:</span>
@@ -257,7 +256,7 @@ function renderizarSerieLinhaSVG(grafico, pontos, corBase, limiteCritico, limite
         return {
             x: x,
             y: y,
-            dia: ponto.dia,
+            rotulo: ponto.rotulo || dataBr(ponto.dia),
             valor: ponto.valor,
             cor: corPonto
         };
@@ -341,7 +340,7 @@ function renderizarSerieLinhaSVG(grafico, pontos, corBase, limiteCritico, limite
             guiaHover.setAttribute("x1", c.x);
             guiaHover.setAttribute("x2", c.x);
             guiaHover.style.opacity = "1";
-            mostrarTooltipGrafico(pontoEl, c.dia, c.valor, c.cor);
+            mostrarTooltipGrafico(pontoEl, c.rotulo, c.valor, c.cor);
         });
 
         zonaHover.addEventListener("mouseleave", function () {
@@ -359,7 +358,7 @@ function renderizarSerieLinhaSVG(grafico, pontos, corBase, limiteCritico, limite
     animarEntradaLinha(linhaPath, areaPath, camadaInteracao);
 }
 
-function vincularInteracaoBarra(coluna, barra, dia, valor, cor) {
+function vincularInteracaoBarra(coluna, barra, rotulo, valor, cor) {
     coluna.className = "relative flex-1 h-full flex items-end min-w-[3px] cursor-pointer";
     barra.style.transformOrigin = "bottom center";
 
@@ -372,7 +371,7 @@ function vincularInteracaoBarra(coluna, barra, dia, valor, cor) {
         barra.style.transform = "scaleY(1.06) scaleX(1.25)";
         barra.style.filter = "brightness(1.22)";
         barra.style.boxShadow = "0 0 12px " + cor + "66";
-        mostrarTooltipGrafico(barra, dia, valor, cor);
+        mostrarTooltipGrafico(barra, rotulo, valor, cor);
     });
 
     coluna.addEventListener("mouseleave", function () {
@@ -447,6 +446,51 @@ function obterNivelAlerta(alerta) {
     return "Atenção";
 }
 
+function prepararHistorico24h(lista) {
+    if (!Array.isArray(lista)) return [];
+
+    let limite = Date.now() - 24 * 60 * 60 * 1000;
+    let historico = [];
+
+    for (let i = 0; i < lista.length; i++) {
+        let item = lista[i];
+        let timestamp = Number(item.timestamp);
+
+        // Alguns back-end enviam o timestamp em segundos em vez de milissegundos.
+        if (timestamp > 0 && timestamp < 1e12) {
+            timestamp *= 1000;
+        }
+
+        if (!Number.isFinite(timestamp)) {
+            let diaHora = String(item.dia || "").slice(0, 10) + "T" +
+                String(item.hora || "00:00").slice(0, 5) + ":00";
+            timestamp = new Date(diaHora).getTime();
+        }
+
+        if (!Number.isFinite(timestamp) || timestamp < limite) continue;
+
+        let dia = item.dia || calcularDataAtras(0);
+        let hora = item.hora || new Date(timestamp).toTimeString().slice(0, 5);
+
+        historico.push({
+            dia: dia,
+            hora: hora,
+            rotulo: dataBr(dia) + " " + hora,
+            timestamp: timestamp,
+            cpu: item.cpu,
+            ram: item.ram,
+            disco: item.disco,
+            pacotes: item.pacotes
+        });
+    }
+
+    historico.sort(function (a, b) {
+        return a.timestamp - b.timestamp;
+    });
+
+    return historico;
+}
+
 function prepararDados(json) {
     let historico = json.historico || [];
     for (let i = 0; i < historico.length; i++) {
@@ -517,6 +561,7 @@ function prepararDados(json) {
         dispositivo: json.dispositivo,
         atual: json.atual,
         historico: historico,
+        historico24h: prepararHistorico24h(json.historico24h),
         alertas: alertas,
         limites: limitesConfig.critico,
         limitesAlto: limitesConfig.alto,
@@ -609,6 +654,11 @@ function dataBr(data) {
     if (!data) return "—";
     let partes = data.split("-");
     return partes[2] + "/" + partes[1] + "/" + partes[0];
+}
+
+function obterRotuloHistorico(registro) {
+    if (registro.rotulo) return registro.rotulo;
+    return dataBr(registro.dia) + (registro.hora ? " " + registro.hora : "");
 }
 
 function formatarNumero(valor, casas = 0) {
@@ -892,14 +942,16 @@ function configurarFiltro(nomeFiltro, atualizar) {
 
             personalizado.classList.add("hidden");
 
-            let dias = 29;
-            if (periodo === "semana") {
-                dias = 6;
+            if (periodo === "24h") {
+                atualizar(null, null, "24h");
+                return;
             }
 
+            let dias = periodo === "semana" ? 6 : 29;
             atualizar(
                 calcularDataAtras(dias),
-                calcularDataAtras(0)
+                calcularDataAtras(0),
+                "diario"
             );
         });
     }
@@ -919,7 +971,7 @@ function configurarFiltro(nomeFiltro, atualizar) {
                 return;
             }
 
-            atualizar(inicio, fim);
+            atualizar(inicio, fim, "diario");
         });
     }
 
@@ -937,17 +989,29 @@ function configurarFiltro(nomeFiltro, atualizar) {
     botaoInicial.click();
 }
 
-function mostrarGraficos(dataInicio, dataFim) {
+function mostrarGraficos(dataInicio, dataFim, modo) {
     esconderTooltipGrafico();
 
-    let filtrado = dados.historico.filter(function (registro) {
-        return registro.dia >= dataInicio && registro.dia <= dataFim;
-    });
+    let usando24h = modo === "24h";
+    let filtrado;
 
-    preencherTexto(
-        "periodo-descricao",
-        "Uso diário de recursos · " + dataBr(dataInicio) + " até " + dataBr(dataFim)
-    );
+    if (usando24h) {
+        filtrado = dados.historico24h || [];
+        preencherTexto(
+            "periodo-descricao",
+            filtrado.length > 0
+                ? "Histórico das últimas 24 horas · médias por hora"
+                : "Histórico das últimas 24 horas · sem leituras disponíveis"
+        );
+    } else {
+        filtrado = dados.historico.filter(function (registro) {
+            return registro.dia >= dataInicio && registro.dia <= dataFim;
+        });
+        preencherTexto(
+            "periodo-descricao",
+            "Uso diário de recursos · " + dataBr(dataInicio) + " até " + dataBr(dataFim)
+        );
+    }
 
     desenharGrafico(
         "grafico-cpu",
@@ -980,22 +1044,37 @@ function mostrarGraficos(dataInicio, dataFim) {
         dados.limitesAtencao.pacotes
     );
 
-    let datas = [];
+    let indices = [];
     if (filtrado.length > 0) {
-        datas.push(filtrado[0]);
-        let meio = Math.floor(filtrado.length / 3);
-        let doisTercos = Math.floor(filtrado.length * 2 / 3);
-        datas.push(filtrado[meio]);
-        datas.push(filtrado[doisTercos]);
-        datas.push(filtrado[filtrado.length - 1]);
+        let candidatos = [
+            0,
+            Math.floor(filtrado.length / 3),
+            Math.floor(filtrado.length * 2 / 3),
+            filtrado.length - 1
+        ];
+        for (let i = 0; i < candidatos.length; i++) {
+            if (indices.indexOf(candidatos[i]) === -1) {
+                indices.push(candidatos[i]);
+            }
+        }
+    }
+
+    let rotulosEixo = [];
+    for (let i = 0; i < indices.length; i++) {
+        let registro = filtrado[indices[i]];
+        if (usando24h) {
+            rotulosEixo.push(registro.hora || obterRotuloHistorico(registro).slice(-5));
+        } else {
+            rotulosEixo.push(dataBr(registro.dia).slice(0, 5));
+        }
     }
 
     let eixos = document.querySelectorAll("[data-eixo-x]");
     for (let i = 0; i < eixos.length; i++) {
         eixos[i].innerHTML = "";
-        for (let j = 0; j < datas.length; j++) {
+        for (let j = 0; j < rotulosEixo.length; j++) {
             let texto = document.createElement("span");
-            texto.textContent = dataBr(datas[j].dia).slice(0, 5);
+            texto.textContent = rotulosEixo[j];
             eixos[i].appendChild(texto);
         }
     }
@@ -1044,7 +1123,7 @@ function desenharGrafico(id, historico, metrica, cor, limiteCritico, limiteAtenc
         soma += valor;
         if (valor > pico) pico = valor;
         pontosValidos.push({
-            dia: historico[i].dia,
+            rotulo: obterRotuloHistorico(historico[i]),
             valor: valor
         });
     }
@@ -1100,7 +1179,7 @@ function desenharGraficoPerdaPacotes(id, historico, limiteCritico, limiteAtencao
         soma += v;
         if (v > pico) pico = v;
         pontosValidos.push({
-            dia: historico[i].dia,
+            rotulo: obterRotuloHistorico(historico[i]),
             valor: v
         });
     }

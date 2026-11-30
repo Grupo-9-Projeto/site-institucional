@@ -168,7 +168,24 @@ async function carregarInformacoesUsuario(){
     foto.textContent = resposta.dados[0].nome[0]
 }
 document.addEventListener('DOMContentLoaded', () => {
-   carregarInformacoesUsuario();
+    if (!exigirGerente()) return;
+
+    const btnHamburguer = document.getElementById('btn-hamburguer');
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebar-overlay');
+
+    function toggleMenu() {
+        if (!sidebar || !overlay) return;
+        sidebar.classList.toggle('-translate-x-full');
+        overlay.classList.toggle('hidden');
+    }
+
+    if (btnHamburguer && overlay) {
+        btnHamburguer.addEventListener('click', toggleMenu);
+        overlay.addEventListener('click', toggleMenu);
+    }
+
+    carregarInformacoesUsuario();
 });
 
 
@@ -217,6 +234,8 @@ async function editarComponente(){
 
 
 document.addEventListener("DOMContentLoaded", async () => {
+    if (!exigirGerente()) return;
+
     carregarInformacoes();
     carregarInformacoesParaEditar();
 });
