@@ -224,6 +224,8 @@ function voltarPagina() {
 
 
 document.addEventListener("DOMContentLoaded", () => {
+    if (!exigirGerente()) return;
+
     const btnHamburguer = document.getElementById("btn-hamburguer");
     const sidebar = document.getElementById("sidebar");
     const overlay = document.getElementById("sidebar-overlay");
