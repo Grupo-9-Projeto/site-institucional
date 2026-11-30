@@ -6,9 +6,19 @@ const COR_AZUL = "#03C8FF";
 const CORES_MAPA = ["#142235", "#1D3B63", "#2875A8", "#F5C542", "#FF6B6B"];
 const CORES_TEXTO_MAPA = ["#99add8", "#E6EBF5", "#FFFFFF", "#2A2000", "#2A0505"];
 
+// Qual aba abre primeiro: "dias" (mapa de calor) ou "semanas" (gráfico de barras)
+const ABA_INICIAL = "dias";
+
+// Open-Meteo (previsão do tempo, sem chave). Mesmo local padrão do script de monitoramento: São Paulo.
+const LATITUDE_CLIMA = -23.55;
+const LONGITUDE_CLIMA = -46.63;
+const CALOR_MAXIMO = 35;          // °C: máxima do dia acima disso mostra o sol (☀️)
+const CHUVA_PROBABILIDADE = 50;  // %: chance de chuva a partir daqui mostra a gota (💧)
+
 let grafico = null;
+let resultado = null;
 let usandoDadosSimulados = false;
-let dadosSimulados = null;
+let motivoSimulado = "";
 
 document.addEventListener("DOMContentLoaded", iniciar);
 
@@ -34,17 +44,19 @@ async function iniciar() {
     if (!exigirGerente()) return;
 
     carregarNomeDoUsuario();
+    configurarAbas();
 
     try {
         const dados = await carregarDados();
-        const resultado = calcularPrevisoes(dados, dados.dataReferencia ? new Date(dados.dataReferencia) : new Date());
+        resultado = calcularPrevisoes(dados, dados.dataReferencia ? new Date(dados.dataReferencia) : new Date());
 
         mostrarReferencia(resultado);
         mostrarCards(resultado);
-        mostrarMapaDeCalor(resultado);
-        mostrarGrafico(resultado);
+        mostrarMapaDeCalor(resultado, undefined);
         mostrarTabela(resultado);
-        carregarModelos();
+        mostrarExplicacao(resultado);
+        trocarVisao(ABA_INICIAL);
+        carregarClima(resultado);
     } catch (erro) {
         if (erro.sessaoExpirada) return;
         console.error(erro);
@@ -52,21 +64,31 @@ async function iniciar() {
     }
 }
 
+// Tenta o banco (back-end). Se falhar ou vier vazio, usa o JSON simulado e guarda o motivo.
 async function carregarDados() {
     try {
         const resposta = await apiFetch("/previsoes/chamados", { method: "GET" });
-        if (resposta.ok) {
+        const temChamados = resposta.dados && Array.isArray(resposta.dados.chamados) && resposta.dados.chamados.length > 0;
+
+        if (resposta.ok && temChamados) {
             usandoDadosSimulados = false;
             return resposta.dados;
         }
+
+        if (resposta.ok) {
+            motivoSimulado = "o banco não tem chamados no período analisado (últimas 8 semanas)";
+        } else {
+            motivoSimulado = "o back-end respondeu com erro " + resposta.status;
+        }
     } catch (erro) {
         if (erro.sessaoExpirada) throw erro;
+        motivoSimulado = "não foi possível conectar ao back-end";
     }
 
+    console.warn("Previsões usando dados simulados: " + motivoSimulado);
     const resposta = await fetch("./previsoes-dados.json");
     usandoDadosSimulados = true;
-    dadosSimulados = await resposta.json();
-    return dadosSimulados;
+    return await resposta.json();
 }
 
 function carregarNomeDoUsuario() {
@@ -95,6 +117,14 @@ function dataCurta(data) {
     return dia + "/" + mes;
 }
 
+// aaaa-mm-dd (formato que a Open-Meteo pede)
+function dataIso(data) {
+    const ano = data.getFullYear();
+    const mes = String(data.getMonth() + 1).padStart(2, "0");
+    const dia = String(data.getDate()).padStart(2, "0");
+    return ano + "-" + mes + "-" + dia;
+}
+
 function formatarHoras(horas) {
     if (!(horas > 0)) return "—";
 
@@ -107,81 +137,171 @@ function formatarHoras(horas) {
     return h + "h " + m + "min";
 }
 
-
-function mostrarReferencia(r) {
-    const fimSemana = somarDias(r.proximaSemana, 6);
-    const origem = usandoDadosSimulados ? "" : "dados do Jira";
-
-    document.getElementById("referencia").textContent =
-        "Próxima semana: " + dataCurta(r.proximaSemana) + " a " + dataCurta(fimSemana) + " · " + origem;
-    document.getElementById("periodo-grafico").textContent =
-        "";
-    document.getElementById("periodo-tabela").textContent =
-        "";
+function horasInteiras(horas) {
+    return Math.round(horas) + "h";
 }
 
 
-function criarCard(titulo, valor, detalhe, rodape, cor) {
+// ---------- cabeçalho ----------
+
+function mostrarReferencia(r) {
+    const fimSemana = somarDias(r.proximaSemana, 6);
+    const origem = usandoDadosSimulados ? "dados simulados" : "dados do banco";
+
+    document.getElementById("referencia").textContent =
+        "Próxima semana: " + dataCurta(r.proximaSemana) + " a " + dataCurta(fimSemana) + " · " + origem;
+
+    const aviso = document.getElementById("aviso-simulado");
+    if (usandoDadosSimulados) {
+        aviso.textContent = "Dados simulados: " + motivoSimulado + ".";
+        aviso.hidden = false;
+    }
+}
+
+
+// ---------- botão Dias | Semanas ----------
+
+function configurarAbas() {
+    const botoes = document.querySelectorAll(".aba");
+    for (let i = 0; i < botoes.length; i++) {
+        botoes[i].addEventListener("click", function () {
+            trocarVisao(botoes[i].dataset.visao);
+        });
+    }
+}
+
+function textoSubtitulo(visao) {
+    if (!resultado) return "";
+
+    if (visao === "dias") {
+        const fimSemana = somarDias(resultado.proximaSemana, 6);
+        return "Distribuição esperada de " + dataCurta(resultado.proximaSemana) + " a " + dataCurta(fimSemana) +
+            " (padrão das últimas 8 semanas)";
+    }
+    return "Alertas por semana: as 4 últimas e as 3 próximas, com a tendência da regressão linear";
+}
+
+function trocarVisao(visao) {
+    const mostrarDias = visao === "dias";
+
+    document.getElementById("visao-dias").hidden = !mostrarDias;
+    document.getElementById("visao-semanas").hidden = mostrarDias;
+    document.getElementById("aba-dias").setAttribute("aria-selected", mostrarDias ? "true" : "false");
+    document.getElementById("aba-semanas").setAttribute("aria-selected", mostrarDias ? "false" : "true");
+    document.getElementById("subtitulo-previsoes").textContent = textoSubtitulo(visao);
+
+    // o gráfico só é criado quando a aba aparece (um canvas escondido nasce com tamanho zero)
+    if (!mostrarDias && resultado) {
+        if (!grafico) mostrarGrafico(resultado);
+        grafico.resize();
+    }
+}
+
+
+// ---------- cartões ----------
+
+function criarCard(titulo, valor, detalhe, rodape, cor, dica, tamanhoValor) {
+    let linhaRodape = "";
+    if (rodape) {
+        linhaRodape = `<p class="mt-1 text-[11px] text-white/50 truncate">${rodape}</p>`;
+    }
+
+    // nomes de empresa são longos: usam letra menor e podem quebrar em duas linhas
+    const estiloValor = tamanhoValor === "nome" ? "text-lg leading-tight break-words" : "text-3xl truncate";
+
     return `
-        <article class="border border-white/10 rounded-xl bg-[#0D1924] px-4 py-3 min-w-0" style="border-top: 3px solid ${cor};">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-white/100100">${titulo}</p>
-            <p class="text-2xl xl:text-3xl font-bold mt-1.5 truncate" style="color:${cor};">${valor}</p>
-            <p class="text-[11px] mt-1 truncate" style="color:${cor};">${detalhe}</p>
-            <p class="text-[11px] text-white/100100 mt-0.5 truncate">${rodape}</p>
+        <article class="rounded-xl border border-white/10 bg-[#0D1924] p-4 min-w-0" title="${dica || ""}">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-white/60 truncate">${titulo}</p>
+            <p class="mt-2 ${estiloValor} font-bold" style="color:${cor};">${valor}</p>
+            <p class="mt-1 text-[11px] truncate" style="color:${cor};">${detalhe}</p>
+            ${linhaRodape}
         </article>
     `;
 }
 
 function mostrarCards(r) {
-    let corCarga = COR_VERDE;
-    let textoCarga = "Dentro da capacidade estimada";
-    if (r.carga > 100) {
-        corCarga = COR_VERMELHA;
-        textoCarga = "Demanda acima da capacidade";
-    } else if (r.carga >= 80) {
-        corCarga = COR_AMARELA;
-        textoCarga = "Próxima do limite da equipe";
-    }
+    // 1) alertas previstos
+    const faixa = "Faixa estimada: " + r.previsao.minimo + " a " + r.previsao.maximo;
 
+    // 2) carga da equipe, com a meta e o limite
+    let valorCarga = "—";
+    let textoCarga = "Sem analistas cadastrados";
+    let corCarga = COR_AZUL;
+    let dicaCarga = "";
+
+    if (r.quantidadeAnalistas > 0 && r.tempoMedioGeral === 0) {
+        textoCarga = "Sem chamados concluídos para estimar";
+    } else if (r.capacidadeHoras > 0) {
+        valorCarga = r.carga + "%";
+        dicaCarga = horasInteiras(r.esforcoTotalHoras) + " de trabalho previstas para " + horasInteiras(r.capacidadeHoras) +
+            " de capacidade (" + r.quantidadeAnalistas + " analistas × " + HORAS_SEMANA_POR_ANALISTA + "h)";
+
+        if (r.carga > LIMITE_CARGA) {
+            corCarga = COR_VERMELHA;
+            textoCarga = "Acima do limite da equipe";
+        } else if (r.carga > META_CARGA) {
+            corCarga = COR_AMARELA;
+            textoCarga = "Acima da meta, dentro do limite";
+        } else {
+            corCarga = COR_VERDE;
+            textoCarga = "Dentro da meta";
+        }
+    }
+    const metaCarga = "Meta: até " + META_CARGA + "% · limite: " + LIMITE_CARGA + "%";
+
+    // 3) variação em relação à última semana completa
     let valorVariacao = "—";
-    let textoVariacao = "Sem base de comparação";
+    let textoVariacao = "Sem semana anterior para comparar";
     let corVariacao = COR_AZUL;
     if (r.variacao !== null) {
-        const sinal = r.variacao > 0 ? "+" : "";
-        valorVariacao = sinal + r.variacao + "%";
-        textoVariacao = Math.abs(r.variacao) + "% em relação à última semana completa";
-        corVariacao = r.variacao > 0 ? COR_AMARELA : COR_VERDE;
+        valorVariacao = (r.variacao > 0 ? "+" : "") + r.variacao + "%";
+        textoVariacao = r.semanaAnterior + " → " + r.previsao.valor + " alertas";
+        if (r.variacao >= 15) corVariacao = COR_VERMELHA;
+        else if (r.variacao > 0) corVariacao = COR_AMARELA;
+        else corVariacao = COR_VERDE;
     }
 
+    // 4) empresa com maior esforço (alertas previstos × tempo médio)
     let nomeEmpresa = "—";
     let textoEmpresa = "Sem dados suficientes";
-    if (r.empresaMaiorEsforco) {
-        const e = r.empresaMaiorEsforco;
+    const e = r.empresaMaiorEsforco;
+    if (e && e.esforcoHoras > 0) {
         nomeEmpresa = escapar(e.empresa);
-        textoEmpresa = e.alertasPrevistos + " alertas · " + formatarHoras(e.esforcoHoras) + " estimadas";
+        textoEmpresa = e.alertasPrevistos + " alertas × " + formatarHoras(e.tempoMedioHoras) + " = " + formatarHoras(e.esforcoHoras);
     }
 
-    const alertasPorAnalista = r.alertasPorAnalista.toFixed(1).replace(".", ",");
-    const capacidade = Math.round(r.capacidade.porAnalista);
-
     document.getElementById("cards").innerHTML =
-        criarCard("Alertas previstos ", r.previsao.valor,
-            "Faixa estimada: " + r.previsao.minimo + " a " + r.previsao.maximo,
-            "", COR_AZUL) +
-        criarCard("Carga por analista", alertasPorAnalista + " alertas",
-            textoCarga,
-            r.quantidadeAnalistas + " analistas · capacidade de " + capacidade + " alertas cada", corCarga) +
-        criarCard("Variação de alertas", valorVariacao,
-            textoVariacao, "", corVariacao) +
-        criarCard("Maior esforço previsto", nomeEmpresa,
-            textoEmpresa, "", COR_AMARELA);
+        criarCard("Alertas previstos", r.previsao.valor, "para a próxima semana", faixa, COR_AZUL, "", "") +
+        criarCard("Carga da equipe", valorCarga, textoCarga, metaCarga, corCarga, dicaCarga, "") +
+        criarCard("Variação de chamados", valorVariacao, textoVariacao, "vs. última semana completa", corVariacao, "", "") +
+        criarCard("Maior esforço previsto", nomeEmpresa, textoEmpresa, "", COR_AMARELA, "", "nome");
 }
 
 
-function mostrarMapaDeCalor(r) {
+// ---------- mapa de calor (aba Dias) ----------
+
+// Ícones que ficam ao lado do nome do dia: ☀️ calor forte e 💧 chuva
+function iconesDoDia(clima, dia) {
+    if (!clima || !clima[dia]) return "";
+
+    const info = clima[dia];
+    let html = "";
+
+    if (info.maxima !== null && info.maxima > CALOR_MAXIMO) {
+        html += `<span class="clima-dia" title="Máxima prevista de ${Math.round(info.maxima)} °C">☀️</span>`;
+    }
+    if (info.chove) {
+        const chance = info.probabilidade !== null ? " (" + info.probabilidade + "% de chance)" : "";
+        html += `<span class="clima-dia" title="Chuva prevista${chance}">💧</span>`;
+    }
+    return html;
+}
+
+// clima: undefined = ainda buscando | null = não deu para buscar | lista com 7 dias
+function mostrarMapaDeCalor(r, clima) {
     const calor = r.calor;
 
-    let html = `<div class="heatmap-grid" style="display:grid;grid-template-columns:42px repeat(6,minmax(0,1fr));gap:5px;width:100%;">`;
+    let html = `<div class="heatmap-grid">`;
 
     html += `<div></div>`;
     for (let faixa = 0; faixa < 6; faixa++) {
@@ -189,7 +309,7 @@ function mostrarMapaDeCalor(r) {
     }
 
     for (let dia = 0; dia < 7; dia++) {
-        html += `<div class="heatmap-day">${DIAS_DA_SEMANA[dia]}</div>`;
+        html += `<div class="heatmap-day"><span>${DIAS_DA_SEMANA[dia]}</span>${iconesDoDia(clima, dia)}</div>`;
 
         for (let faixa = 0; faixa < 6; faixa++) {
             const valor = calor.tabela[dia][faixa];
@@ -205,15 +325,64 @@ function mostrarMapaDeCalor(r) {
 
     document.getElementById("mapa-calor").innerHTML = html;
     mostrarLegendaMapa(calor.maior);
+    document.getElementById("mapa-calor-clima").textContent = textoLegenda(clima);
+}
 
-    let frase = "Sem alertas previstos para a próxima semana.";
-    if (calor.total > 0) {
-        const horaInicial = calor.faixaMaior * 4;
-        frase = "Maior concentração prevista: " + DIAS_DA_SEMANA[calor.diaMaior] +
-            ", entre " + horaInicial + "h e " + (horaInicial + 4) + "h (" + textoAlertas(calor.maior) + ", " +
-            Math.round((calor.maior / calor.total) * 100) + "% dos " + calor.total + " previstos para a semana).";
+// Uma legenda curta e direta
+function textoLegenda(clima) {
+    if (clima === undefined) return "Buscando a previsão do tempo...";
+    if (clima === null) return "Previsão do tempo indisponível no momento.";
+
+    let legenda = "☀️ máxima acima de " + CALOR_MAXIMO + " °C · 💧 chuva prevista · fonte: Open-Meteo";
+    const algumAlerta = clima.some(function (info) {
+        return info.chove || (info.maxima !== null && info.maxima > CALOR_MAXIMO);
+    });
+    if (!algumAlerta) legenda += " · sem alertas nesta semana";
+    return legenda;
+}
+
+// Busca a previsão por dia da próxima semana: temperatura máxima e chance de chuva
+async function buscarClima(inicio) {
+    const fim = somarDias(inicio, 6);
+    const url = "https://api.open-meteo.com/v1/forecast" +
+        "?latitude=" + LATITUDE_CLIMA + "&longitude=" + LONGITUDE_CLIMA +
+        "&daily=temperature_2m_max,precipitation_probability_max,precipitation_sum" +
+        "&timezone=America%2FSao_Paulo" +
+        "&start_date=" + dataIso(inicio) + "&end_date=" + dataIso(fim);
+
+    try {
+        const resposta = await fetch(url);
+        if (!resposta.ok) return null;
+
+        const diario = (await resposta.json()).daily;
+        const dias = [];
+
+        for (let i = 0; i < 7; i++) {
+            const maxima = diario.temperature_2m_max[i];
+            const chance = diario.precipitation_probability_max ? diario.precipitation_probability_max[i] : null;
+            const milimetros = diario.precipitation_sum ? diario.precipitation_sum[i] : null;
+
+            // se a API informar a chance de chuva, usamos ela; senão, olhamos os milímetros previstos
+            let chove = false;
+            if (chance !== null && chance !== undefined) chove = chance >= CHUVA_PROBABILIDADE;
+            else if (milimetros !== null && milimetros !== undefined) chove = milimetros >= 1;
+
+            dias.push({
+                maxima: maxima === undefined ? null : maxima,
+                probabilidade: chance === undefined ? null : chance,
+                chove: chove
+            });
+        }
+        return dias;
+    } catch (erro) {
+        console.warn("Não foi possível buscar a previsão do tempo.", erro);
+        return null;
     }
-    document.getElementById("mapa-calor-insight").textContent = frase;
+}
+
+async function carregarClima(r) {
+    const clima = await buscarClima(r.proximaSemana);
+    mostrarMapaDeCalor(r, clima);  // desenha de novo, agora com os ícones ao lado dos dias
 }
 
 
@@ -288,11 +457,20 @@ function mostrarLegendaMapa(maior) {
     `;
 }
 
+
+// ---------- gráfico de barras (aba Semanas) ----------
+
+function tamanhoBaseDaFonte() {
+    return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+}
+
+// Desenha por cima do gráfico: o risco "Previsão →", o número em cima de cada barra e a etiqueta da capacidade
 const ancoraPrevisao = {
     id: "ancoraPrevisao",
     afterDatasetsDraw(chart, args, opcoes) {
         if (!opcoes) return;
         const { ctx, chartArea, scales } = chart;
+        const fonte = opcoes.fonte;
         const yCapacidade = opcoes.capacidade > 0 ? scales.y.getPixelForValue(opcoes.capacidade) : null;
         ctx.save();
 
@@ -306,7 +484,7 @@ const ancoraPrevisao = {
             ctx.lineTo(x, chartArea.bottom);
             ctx.stroke();
             ctx.setLineDash([]);
-            ctx.font = "600 12px Poppins, sans-serif";
+            ctx.font = "600 " + fonte + "px Poppins, sans-serif";
             ctx.fillStyle = "rgba(255,255,255,0.9)";
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
@@ -314,14 +492,14 @@ const ancoraPrevisao = {
         }
 
         if (opcoes.rotulos) {
-            ctx.font = "700 13px Poppins, sans-serif";
-            ctx.fillStyle = "#03C8FF";
+            ctx.font = "700 " + Math.round(fonte * 1.1) + "px Poppins, sans-serif";
             ctx.textAlign = "center";
             opcoes.rotulos.forEach(function (rotulo) {
                 const x = scales.x.getPixelForValue(rotulo.indice);
-                const y = scales.y.getPixelForValue(rotulo.posicao);
+                const y = scales.y.getPixelForValue(rotulo.valor);
                 const perto = yCapacidade !== null && Math.abs(y - yCapacidade) < 22;
                 const abaixo = perto && y > yCapacidade;
+                ctx.fillStyle = rotulo.cor;
                 ctx.textBaseline = abaixo ? "top" : "bottom";
                 ctx.fillText(String(rotulo.valor), x, abaixo ? y + 10 : y - 10);
             });
@@ -329,10 +507,10 @@ const ancoraPrevisao = {
 
         if (yCapacidade !== null) {
             const textoCapacidade = "Capacidade: " + Math.round(opcoes.capacidade);
-            ctx.font = "600 12px Poppins, sans-serif";
+            ctx.font = "600 " + fonte + "px Poppins, sans-serif";
             const larguraTexto = ctx.measureText(textoCapacidade).width;
             ctx.fillStyle = "rgba(13,25,36,0.92)";
-            ctx.fillRect(chartArea.right - 8 - larguraTexto - 6, yCapacidade - 5 - 15, larguraTexto + 12, 19);
+            ctx.fillRect(chartArea.right - 8 - larguraTexto - 6, yCapacidade - 5 - (fonte + 3), larguraTexto + 12, fonte + 7);
             ctx.fillStyle = "#FCA5A5";
             ctx.textAlign = "right";
             ctx.textBaseline = "bottom";
@@ -343,35 +521,35 @@ const ancoraPrevisao = {
 };
 
 function mostrarGrafico(r) {
+    const fonte = Math.round(tamanhoBaseDaFonte() * 0.8);
     const nomesDasSemanas = [];
     const alertasReais = [];
     const alertasPrevistos = [];
-    const linhaTendencia = [];
     const linhaCapacidade = [];
-    const raioDosPontos = [];
+    const linhaTendencia = [];
     const faixas = [];
     const rotulos = [];
-    const capacidadeSemanal = r.capacidade.total;
+    const capacidadeSemanal = r.capacidadeAlertas;
 
     for (let i = 0; i < r.semanasGrafico.length; i++) {
         const semana = r.semanasGrafico[i];
         nomesDasSemanas.push(semana.tipo === "atual" ? [dataCurta(semana.inicio), "em andamento"] : dataCurta(semana.inicio));
-        linhaTendencia.push(Math.round(semana.tendencia * 10) / 10);
         linhaCapacidade.push(capacidadeSemanal > 0 ? Math.round(capacidadeSemanal * 10) / 10 : null);
+        linhaTendencia.push(semana.tendencia);
         alertasReais.push(semana.tipo === "historico" ? semana.valor : null);
         alertasPrevistos.push(semana.tipo === "previsao" ? semana.valor : null);
 
         if (semana.tipo === "previsao") {
-            raioDosPontos.push(0);
-            faixas.push({ valor: semana.valor, minimo: semana.minimo, maximo: semana.maximo });
-            rotulos.push({ indice: i, valor: semana.valor, posicao: Math.round(semana.tendencia * 10) / 10 });
+            faixas.push({ minimo: semana.minimo, maximo: semana.maximo });
+            rotulos.push({ indice: i, valor: semana.valor, cor: COR_AZUL });
         } else {
-            raioDosPontos.push(0);
             faixas.push(null);
+            if (semana.tipo === "historico") {
+                rotulos.push({ indice: i, valor: semana.valor, cor: "#FFFFFF" });
+            }
         }
     }
 
-    const indiceAtual = r.semanasGrafico.findIndex(function (semana) { return semana.tipo === "atual"; });
     const indicePrimeiraPrevisao = r.semanasGrafico.findIndex(function (semana) { return semana.tipo === "previsao"; });
 
     if (grafico) grafico.destroy();
@@ -383,25 +561,8 @@ function mostrarGrafico(r) {
         data: {
             labels: nomesDasSemanas,
             datasets: [
-                { label: "Alertas reais", data: alertasReais, backgroundColor: "#3B82F6", order: 1, grouped: false },
-                { label: "Alertas previstos", data: alertasPrevistos, backgroundColor: COR_AZUL, order: 1, grouped: false },
-                {
-                    type: "line",
-                    label: "Tendência e previsão (regressão)",
-                    data: linhaTendencia,
-                    borderColor: "#FFFFFF",
-                    backgroundColor: "#03C8FF",
-                    borderWidth: 2.5,
-                    pointRadius: raioDosPontos,
-                    pointHoverRadius: 7,
-                    pointBorderColor: "#0D1924",
-                    pointBorderWidth: 2,
-                    tension: 0,
-                    segment: {
-                        borderDash: function (contexto) { return contexto.p0DataIndex >= indiceAtual ? [7, 5] : undefined; }
-                    },
-                    order: 0
-                },
+                { label: "Alertas reais", data: alertasReais, backgroundColor: "#3B82F6", borderRadius: 4, order: 1, grouped: false },
+                { label: "Alertas previstos", data: alertasPrevistos, backgroundColor: COR_AZUL, borderRadius: 4, order: 1, grouped: false },
                 {
                     type: "line",
                     label: "Capacidade da equipe",
@@ -411,6 +572,18 @@ function mostrarGrafico(r) {
                     borderWidth: 2,
                     borderDash: [10, 5],
                     pointRadius: 0,
+                    tension: 0,
+                    order: 0
+                },
+                {
+                    type: "line",
+                    label: "Tendência (regressão linear)",
+                    data: linhaTendencia,
+                    borderColor: "#FFFFFF",
+                    backgroundColor: "#FFFFFF",
+                    borderWidth: 2.5,
+                    pointRadius: 3,
+                    pointBackgroundColor: "#FFFFFF",
                     tension: 0,
                     order: 0
                 }
@@ -424,11 +597,11 @@ function mostrarGrafico(r) {
                     position: "bottom",
                     labels: {
                         color: "rgb(255, 255, 255)",
-                        font: { size: 12 },
-                        padding: 16,
+                        font: { size: fonte },
+                        padding: 12,
                         usePointStyle: true,
-                        boxHeight: 10,
-                        pointStyleWidth: 30,
+                        boxHeight: 8,
+                        pointStyleWidth: 26,
                         sort: function (a, b) { return a.datasetIndex - b.datasetIndex; },
                         generateLabels: function (instancia) {
                             const itens = Chart.defaults.plugins.legend.labels.generateLabels(instancia);
@@ -445,7 +618,7 @@ function mostrarGrafico(r) {
                         }
                     }
                 },
-                ancoraPrevisao: { indice: indicePrimeiraPrevisao, capacidade: capacidadeSemanal, rotulos: rotulos },
+                ancoraPrevisao: { indice: indicePrimeiraPrevisao, capacidade: capacidadeSemanal, rotulos: rotulos, fonte: fonte },
                 tooltip: {
                     callbacks: {
                         label: function (item) {
@@ -454,10 +627,10 @@ function mostrarGrafico(r) {
                                 return "Alertas previstos: " + item.formattedValue + (faixa ? " (faixa estimada " + faixa.minimo + " a " + faixa.maximo + ")" : "");
                             }
                             if (item.datasetIndex === 2) {
-                                return "Tendência: " + String(item.parsed.y).replace(".", ",") + " alertas";
+                                return "Capacidade da equipe: " + item.formattedValue + " alertas por semana";
                             }
                             if (item.datasetIndex === 3) {
-                                return "Capacidade da equipe: " + item.formattedValue + " alertas por semana (média dos resolvidos nas últimas 8 semanas)";
+                                return "Tendência: " + item.formattedValue + " alertas";
                             }
                             return item.dataset.label + ": " + item.formattedValue;
                         }
@@ -465,11 +638,11 @@ function mostrarGrafico(r) {
                 }
             },
             scales: {
-                x: { ticks: { color: corDoTexto, font: { size: 12 } }, grid: { display: false } },
+                x: { ticks: { color: corDoTexto, font: { size: fonte } }, grid: { display: false } },
                 y: {
                     beginAtZero: true,
                     grace: "14%",
-                    ticks: { color: corDoTexto, precision: 0, font: { size: 12 } },
+                    ticks: { color: corDoTexto, precision: 0, font: { size: fonte } },
                     grid: { color: "rgba(255, 255, 255, 0.14)" }
                 }
             }
@@ -479,208 +652,66 @@ function mostrarGrafico(r) {
 }
 
 
-function mostrarTabela(r) {
-    let linhas = "";
+// ---------- tabela de empresas (ordenada pelo risco de SLA) ----------
 
+const NOMES_RISCO = { alto: "Alto", medio: "Médio", baixo: "Baixo", semdados: "Sem dados" };
+
+function mostrarTabela(r) {
+    const destino = document.getElementById("tabela-empresas");
+
+    if (r.empresas.length === 0) {
+        destino.innerHTML = `<p class="text-[12px] text-white/60 py-2">Nenhuma empresa com contrato de SLA cadastrado.</p>`;
+        return;
+    }
+
+    let linhas = "";
     for (let i = 0; i < r.empresas.length; i++) {
         const empresa = r.empresas[i];
 
-        const cor = i === 0 ? COR_AMARELA : COR_AZUL;
-
-        let situacaoSla = `<span class="status-sla acima">Média acima do SLA</span>`;
-        if (empresa.dentroSla) {
-            situacaoSla = `<span class="status-sla dentro">Média dentro do SLA</span>`;
+        let selo = `<span class="risco semdados">Sem dados</span>`;
+        if (!empresa.semTempo) {
+            const dica = "Tempo estimado de " + formatarHoras(empresa.tempoEstimadoHoras) + " para um prazo de " + empresa.prazoHoras + "h";
+            selo = `<span class="risco ${empresa.risco}" title="${dica}">${NOMES_RISCO[empresa.risco]} · ${empresa.usoDoPrazo}%</span>`;
         }
 
         linhas += `
-            <tr class="border-b border-white/10">
-                <td class="px-2 py-3 font-semibold">${escapar(empresa.empresa)}</td>
-                <td class="px-2 py-3 text-center font-semibold" style="color:${cor};">${empresa.alertasPrevistos}
-                    <span class="block text-[11px] text-white/100100 font-normal">${empresa.minimo}–${empresa.maximo}</span>
-                </td>
-                <td class="px-2 py-3 text-center font-semibold">${formatarHoras(empresa.esforcoHoras)}</td>
-                <td class="px-2 py-3 text-center">${empresa.prazoHoras}h<br>${situacaoSla}</td>
+            <tr>
+                <td class="font-semibold">${escapar(empresa.empresa)}</td>
+                <td class="text-center">${empresa.alertasPrevistos}</td>
+                <td class="text-center">${formatarHoras(empresa.tempoMedioHoras)} / ${empresa.prazoHoras}h</td>
+                <td class="text-center">${selo}</td>
             </tr>
         `;
     }
 
-    document.getElementById("tabela-empresas").innerHTML = `
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-                <thead>
-                    <tr class="text-[11px] uppercase tracking-wider text-white/100100 border-b border-white/10">
-                        <th class="px-2 py-3">Empresa</th>
-                        <th class="px-2 py-3 text-center">Alertas<br>previstos</th>
-                        <th class="px-2 py-3 text-center">Esforço<br>estimado</th>
-                        <th class="px-2 py-3 text-center">Situação<br>do SLA</th>
-                    </tr>
-                </thead>
-                <tbody>${linhas}</tbody>
-            </table>
-        </div>
-        
-    `;
-}
-
-
-const NOMES_COMPONENTE = { cpu: "CPU", ram: "RAM", disco: "Disco", rede: "Perda de Pacotes" };
-const MAXIMO_MODELOS = 4;
-
-async function carregarReservaModelos() {
-    try {
-        if (!dadosSimulados) {
-            const resposta = await fetch("./previsoes-dados.json");
-            dadosSimulados = await resposta.json();
-        }
-        return dadosSimulados.analiseModelos || null;
-    } catch (erro) {
-        console.error("Não foi possível carregar a reserva da análise por modelo.", erro);
-        return null;
-    }
-}
-
-async function carregarModelos() {
-    const area = document.getElementById("tabela-modelos");
-    area.innerHTML = `<p class="text-xs text-white/100100 py-2">Carregando...</p>`;
-
-    let dados = null;
-    try {
-        const resposta = await apiFetch("/previsoes/modelos", { method: "GET" });
-        if (resposta.ok) dados = resposta.dados;
-    } catch (erro) {
-        if (erro.sessaoExpirada) return;
-        console.error("Não foi possível carregar a análise por modelo.", erro);
-    }
-
-    if (dados && dados.etl.status !== "indisponivel" && dados.etl.status !== "nao_configurado") {
-        mostrarModelos(dados, "real");
-        return;
-    }
-
-    const reserva = await carregarReservaModelos();
-
-    if (dados && reserva) {
-        dados.modelos.forEach(function (modelo) {
-            const simulado = reserva.modelos.find(function (item) { return item.modelo === modelo.modelo; });
-            if (simulado) {
-                ["equipamentosComDados", "registrosMonitorados", "leiturasComponentes", "anomalias", "anomaliasTotal", "taxaPorMil", "componentePredominante"]
-                    .forEach(function (campo) { modelo[campo] = simulado[campo]; });
-            }
-        });
-        dados.etl = { status: "ok", mensagem: null };
-        dados.janelaAnomaliasDias = reserva.janelaAnomaliasDias;
-        mostrarModelos(dados, "anomalias-simuladas");
-        return;
-    }
-
-    if (reserva) {
-        mostrarModelos(reserva, "simulado");
-        return;
-    }
-
-    if (dados) {
-        mostrarModelos(dados, "real");
-        return;
-    }
-    area.innerHTML = `<p class="text-xs text-white/100100 py-2">Não foi possível carregar a análise por modelo.</p>`;
-    document.getElementById("nota-modelos").textContent = "";
-}
-
-function textoAnomalia(modelo, etl) {
-    if (etl.status !== "ok" && etl.status !== "sem_dados") {
-        return `<span class="text-white/100100">—</span>`;
-    }
-    if (modelo.registrosMonitorados === null || modelo.registrosMonitorados === 0) {
-        return `<span class="text-white/100100">Sem monitoramento</span>`;
-    }
-
-    const detalhe = modelo.anomaliasTotal + " ocorr. · " +
-        String(modelo.taxaPorMil === null ? 0 : modelo.taxaPorMil).replace(".", ",") + " por mil leituras";
-
-    if (!modelo.componentePredominante) {
-        return `<span class="text-white/100100">Sem anomalias</span><span class="anomalia-detalhe">${detalhe}</span>`;
-    }
-    return `<span class="font-semibold" style="color:${COR_AMARELA};">${NOMES_COMPONENTE[modelo.componentePredominante]}</span>` +
-        `<span class="anomalia-detalhe">${detalhe}</span>`;
-}
-
-function numeroBR(valor) {
-    return String(valor).replace(".", ",");
-}
-
-
-function textoTemperatura(modelo, etl) {
-    const t = modelo.temperatura;
-    if (!t || etl.status !== "ok") {
-        return `<span class="text-white/100100">—</span>`;
-    }
-
-    const media = `<span class="font-semibold" style="color:${COR_AZUL};">${numeroBR(t.media)} °C</span>`;
-
-    if (t.quente.leituras > 0 && t.normal.leituras > 0) {
-        return media +
-            `<span class="anomalia-detalhe">≥ ${t.limiteQuente} °C: ${numeroBR(t.quente.taxaPorMil)} por mil</span>` +
-            `<span class="anomalia-detalhe">demais: ${numeroBR(t.normal.taxaPorMil)} por mil</span>`;
-    }
-    return media + `<span class="anomalia-detalhe">máx. ${numeroBR(t.maxima)} °C</span>`;
-}
-
-function mostrarModelos(dados, origem) {
-    const area = document.getElementById("tabela-modelos");
-    const nota = document.getElementById("nota-modelos");
-    const lista = (dados.modelos || []).slice(0, MAXIMO_MODELOS);
-
-    if (lista.length === 0) {
-        area.innerHTML = `<p class="text-xs text-white/100100 py-2">Nenhum modelo com equipamentos cadastrados.</p>`;
-        nota.textContent = "";
-        return;
-    }
-
-    let linhas = "";
-    for (let i = 0; i < lista.length; i++) {
-        const m = lista[i];
-        const equipamentos = m.equipamentos + (m.equipamentos === 1 ? " equipamento" : " equipamentos");
-        linhas += `
-            <tr class="border-b border-white/10">
-                <td class="px-2 py-2 font-semibold text-white/100100">${escapar(m.modelo)}<span class="anomalia-detalhe">${equipamentos}</span></td>
-                <td class="px-2 py-2 text-center font-semibold">${m.chamados}</td>
-                <td class="px-2 py-2 text-center">${formatarHoras(m.tempoMedioHoras)}</td>
-                <td class="px-2 py-2">${textoAnomalia(m, dados.etl)}</td>
-                <td class="px-2 py-2">${textoTemperatura(m, dados.etl)}</td>
-            </tr>
-        `;
-    }
-
-    area.innerHTML = `
-        <table class="w-full text-left text-xs">
+    destino.innerHTML = `
+        <table>
             <thead>
-                <tr class="text-[11px] uppercase tracking-wider text-white/100100 border-b border-white/10">
-                    <th class="px-2 py-2">Modelo</th>
-                    <th class="px-2 py-2 text-center">Chamados</th>
-                    <th class="px-2 py-2 text-center">Tempo<br>médio</th>
-                    <th class="px-2 py-2">Anomalia<br>predominante</th>
-                    <th class="px-2 py-2">Temp. do<br>ambiente</th>
+                <tr>
+                    <th>Empresa</th>
+                    <th class="text-center">Alertas previstos</th>
+                    <th class="text-center">Tempo médio / prazo</th>
+                    <th class="text-center">Risco de SLA</th>
                 </tr>
             </thead>
             <tbody>${linhas}</tbody>
         </table>
     `;
+}
 
-    if (origem === "simulado") {
-        nota.textContent = "Dados simulados do arquivo local (backend e bucket indisponíveis).";
-    } else if (origem === "anomalias-simuladas") {
-        nota.textContent = "Chamados e tempo médio: banco. Anomalias: dados simulados do arquivo local (bucket indisponível).";
-    } else if (dados.etl.status === "ok") {
-        nota.textContent = "Chamados e tempo médio: banco (últimas 8 semanas). Anomalias: monitoramento dos últimos " +
-            dados.janelaAnomaliasDias + " dias, histórico por componente (não é previsão nem causa dos chamados).";
-    } else if (dados.etl.status === "sem_dados") {
-        nota.textContent = "Sem registros de monitoramento no período para estes equipamentos.";
-    } else {
-        nota.textContent = "Indicadores de anomalia indisponíveis no momento: " + (dados.etl.mensagem || "falha na leitura da ETL.");
+// Explica só a tabela: como o risco de SLA é calculado e por que a lista está nessa ordem
+function mostrarExplicacao(r) {
+    const destino = document.getElementById("explicacao");
+
+    let exemplo = "";
+    const primeira = r.empresas.length > 0 ? r.empresas[0] : null;
+    if (primeira && !primeira.semTempo) {
+        exemplo = " Ex.: " + escapar(primeira.empresa) + " usa " + primeira.usoDoPrazo + "% do prazo (" +
+            formatarHoras(primeira.tempoEstimadoHoras) + " de " + primeira.prazoHoras + "h).";
     }
 
-    if (origem === "real" && dados.etl.status === "ok" && lista.some(function (m) { return m.temperatura; })) {
-        nota.textContent += " Temp. do ambiente: Open-Meteo, coletada pelo script de monitoramento; " +
-            "\"por mil\" = leituras com alguma anomalia a cada mil (relação nos dados, não causa).";
-    }
+    destino.innerHTML =
+        "<strong>Risco de SLA</strong> = tempo médio de resolução ÷ prazo do contrato (o tempo sobe se a equipe passar de " + LIMITE_CARGA + "% de carga). " +
+        "<strong>Alto</strong>: passou do prazo · <strong>Médio</strong>: " + RISCO_MEDIO + "% a " + RISCO_ALTO + "% · <strong>Baixo</strong>: até " + RISCO_MEDIO + "%. " +
+        "A lista começa pelo maior percentual." + exemplo;
 }

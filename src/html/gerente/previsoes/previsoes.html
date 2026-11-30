@@ -1,127 +1,115 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="shortcut icon" href="../../../assets/logos/Argos-logo_branco.png" type="image/png">
     <title>Argos (Gerente) - Previsões</title>
-    <link rel="shortcut icon" href="../../../src/assets/logos/Argos-logo_branco.png" type="image/png">
+
     <link rel="stylesheet" href="../../../output.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <style>
-        html, body { width: 100%; height: 100%; }
-        .dashboard-panel { overflow-y: auto; overflow-x: hidden; }
-        .dashboard-panel > .flex-1 { min-height: 240px; }
-        .dashboard-panel > .chart-area { min-height: 200px; }
-        .dashboard-panel > #tabela-empresas { min-height: 160px; }
-        #cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-        #cards > article { min-height: 112px; overflow: hidden; }
-        .dashboard-content {
-            display: grid;
-            grid-template-columns: minmax(0, 1.08fr) minmax(430px, .92fr);
-            gap: 16px;
-            flex: 1 1 0%;
-            min-height: 0;
-        }
-        .dashboard-left {
-            display: grid;
-            grid-template-rows: minmax(300px, 1.08fr) minmax(260px, .92fr);
-            gap: 16px;
-            min-width: 0;
-            min-height: 0;
-        }
-        .dashboard-panel { min-width: 0; min-height: 0; }
-        #mapa-calor {
-            width: 100%;
-            flex: 1 1 auto;
-            min-height: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 4px 0;
-        }
-        .heatmap-grid { max-width: 100%; }
-        .heatmap-label { color: rgba(255,255,255,.65); text-align: center; font-size: 11px; white-space: nowrap; }
-        .heatmap-day { color: rgba(255,255,255,.68); align-self: center; font-size: 11px; }
-        .heatmap-cell { min-width: 0; height: 25px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
-        .chart-area { position: relative; width: 100%; min-width: 0; min-height: 0; flex: 1 1 auto; }
-        .chart-area canvas { display: block; }
-        #tabela-empresas { min-width: 0; min-height: 0; overflow: auto; }
-        #tabela-empresas table { min-width: 480px; }
-        .status-sla { display: inline-block; margin-top: 4px; padding: 3px 6px; border-radius: 5px; font-size: 11px; white-space: nowrap; }
-        .status-sla.dentro { color: #86EFAC; background: rgba(34,197,94,.12); }
-        .status-sla.acima { color: #FCA5A5; background: rgba(239,68,68,.12); }
-        .heatmap-legend { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; padding-left: 4px; }
-        .legenda-vertical { display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; max-height: 260px; min-height: 140px; font-size: 12px; font-weight: 600; color: rgba(255,255,255,.85); }
-        .legenda-vertical-barra { flex: 1 1 auto; width: 14px; border-radius: 7px; border: 1px solid rgba(255,255,255,.3); }
-        .nota-grafico { font-size: 11px; line-height: 1.35; color: rgba(255,255,255,.65); }
-        #analise-modelos table { min-width: 0; }
-        .anomalia-detalhe { display: block; font-size: 11px; color: rgba(255,255,255,.65); font-weight: 400; }
-        @media (max-width: 1100px) {
-            body { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; }
-            main { height: auto !important; min-height: 100vh; overflow: visible !important; }
-            main > div { height: auto !important; min-height: 100vh; }
-            .dashboard-content { grid-template-columns: minmax(0, 1fr); flex: none; min-height: 0; }
-            .dashboard-left { grid-template-rows: 340px 340px; }
-            .dashboard-content > article { min-height: 440px; }
-            #cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-        /* Abaixo de lg o botão hambúrguer fica por cima do canto superior: dá espaço para ele */
-        @media (max-width: 1023px) {
-            main { padding-top: 4rem !important; }
-        }
-        @media (max-width: 767px) {
-            #cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-            #cards > article { min-height: 108px; padding: 12px; }
-            .dashboard-left { grid-template-rows: 340px 340px; }
-            .dashboard-content > article { min-height: 440px; }
-            .heatmap-grid { gap: 4px !important; grid-template-columns: 34px repeat(6, minmax(0, 1fr)) !important; }
-            .heatmap-label { font-size: 9px; }
-            .heatmap-day { font-size: 10px; }
-            .heatmap-cell { height: 25px; font-size: 10px; }
-            #mapa-calor-legenda { display: none; }
-            #tabela-empresas table { min-width: 460px; }
-        }
-        @media (max-width: 420px) {
-            #cards { grid-template-columns: minmax(0, 1fr); }
-            header h1 { font-size: 1.25rem; }
-        }
-    </style>
     <script src="../../../js/api.js" defer></script>
     <script src="./calculos-previsoes.js" defer></script>
     <script src="./previsoes.js" defer></script>
+    <style>
+        [hidden] { display: none !important; }
+
+        /* usa o espaço da tela: o conteúdo cresce e gráfico e tabela ficam lado a lado */
+        .conteudo-largo { max-width: 1500px; }
+        .paineis-lado { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 1rem; align-items: stretch; }
+        .painel { display: flex; flex-direction: column; min-width: 0; }
+
+        /* ----- botão Dias | Semanas ----- */
+        .abas { display: inline-flex; gap: 3px; padding: 3px; border-radius: 8px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+        .aba { padding: .3rem .9rem; border: 0; border-radius: 6px; background: transparent; color: rgba(255,255,255,.7); font-size: .75rem; font-weight: 700; cursor: pointer; }
+        .aba:hover { color: #fff; }
+        .aba[aria-selected="true"] { background: #03C8FF; color: #09121B; }
+
+        /* ----- mapa e gráfico ocupam a mesma altura nas duas abas ----- */
+        .vista { display: flex; flex-direction: column; height: clamp(19.5rem, 50vh, 32rem); min-height: 0; }
+        .mapa-area { display: flex; flex: 1 1 auto; min-height: 0; gap: .6rem; }
+        #mapa-calor { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+        .heatmap-grid { display: grid; flex: 1 1 auto; min-width: 0; min-height: 0; gap: .3rem;
+            grid-template-columns: 4.6rem repeat(6, minmax(0, 1fr));
+            grid-template-rows: auto repeat(7, minmax(0, 1fr)); }
+        .heatmap-label { align-self: end; text-align: center; font-size: .7rem; color: rgba(255,255,255,.65); white-space: nowrap; }
+        .heatmap-day { display: flex; align-items: center; gap: .25rem; font-size: .75rem; color: rgba(255,255,255,.8); white-space: nowrap; }
+        .clima-dia { font-size: .8rem; line-height: 1; cursor: help; }
+        .heatmap-cell { min-width: 0; min-height: 0; border-radius: .3rem; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 700; }
+        .heatmap-legend { display: flex; align-items: center; flex: 0 0 auto; }
+        .legenda-vertical { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; max-height: 14rem; font-size: .7rem; font-weight: 600; color: rgba(255,255,255,.8); }
+        .legenda-vertical-barra { flex: 1 1 auto; width: 10px; border-radius: 5px; border: 1px solid rgba(255,255,255,.3); }
+        .legenda-mapa { flex: 0 0 auto; margin-top: .5rem; font-size: .7rem; color: rgba(255,255,255,.6); }
+        .chart-area { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; }
+
+        /* ----- tabela de empresas ----- */
+        #tabela-empresas { flex: 1 1 auto; min-height: 0; }
+        #tabela-empresas table { width: 100%; height: 100%; text-align: left; font-size: .85rem; }
+        #tabela-empresas thead tr { height: 2rem; }
+        #tabela-empresas th { padding: .4rem .5rem; font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: rgba(255,255,255,.6); border-bottom: 1px solid rgba(255,255,255,.1); }
+        #tabela-empresas td { padding: .5rem; border-bottom: 1px solid rgba(255,255,255,.08); }
+        .risco { display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+        .risco.alto { color: #FCA5A5; background: rgba(239,68,68,.14); }
+        .risco.medio { color: #FCD34D; background: rgba(251,191,36,.14); }
+        .risco.baixo { color: #86EFAC; background: rgba(34,197,94,.12); }
+        .risco.semdados { color: rgba(255,255,255,.7); background: rgba(255,255,255,.08); }
+        .explicacao-tabela { margin-top: auto; padding-top: .75rem; font-size: .7rem; line-height: 1.45; color: rgba(255,255,255,.6); }
+        .explicacao-tabela strong { color: rgba(255,255,255,.9); }
+
+        /* telas estreitas: um painel embaixo do outro */
+        @media (max-width: 1100px) {
+            .paineis-lado { grid-template-columns: minmax(0, 1fr); }
+        }
+        @media (max-width: 767px) {
+            .vista { height: auto; }
+            .heatmap-grid { gap: 3px; grid-template-columns: 3.6rem repeat(6, minmax(0, 1fr)); grid-template-rows: auto repeat(7, 1.9rem); }
+            .heatmap-label { font-size: .55rem; }
+            .heatmap-day { font-size: .65rem; }
+            .heatmap-cell { font-size: .7rem; }
+            #mapa-calor-legenda { display: none; }
+            .chart-area { height: 17rem; flex: none; }
+            #tabela-empresas table { height: auto; }
+        }
+    </style>
 </head>
 
 <body class="h-screen w-screen flex bg-main-blue text-white font-poppins overflow-hidden">
-    <button id="btn-hamburguer" class="lg:hidden fixed top-4 left-4 z-50 p-2 bg-[#0D1924] text-white rounded-lg border border-gray-500 focus:outline-none">
+
+    <button id="btn-hamburguer"
+        class="lg:hidden fixed top-4 left-4 z-50 p-2 bg-[#0D1924] text-white rounded-lg border border-gray-500 focus:outline-none">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
         </svg>
     </button>
+
     <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
 
-    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-64 -translate-x-full transition-transform duration-300 bg-[#0B141D] border-r border-white/10 lg:translate-x-0 lg:static lg:w-1/5 shrink-0 h-dvh flex flex-col overflow-hidden">
-        <div class="flex-1 min-h-0 overflow-y-auto">
+    <aside id="sidebar"
+        class="fixed inset-y-0 left-0 z-40 w-64 -translate-x-full transition-transform duration-300 bg-[#0B141D] border-r border-white/10 lg:translate-x-0 lg:static lg:w-1/5 shrink-0 h-screen flex flex-col justify-between overflow-hidden">
+
+        <div>
             <div class="px-6 py-6 border-b border-white/10 flex gap-3 shrink-0">
-                <img src="../../../assets/logos/Argos-logo_branco.png" alt="Logo da Argos" class="h-8 w-auto object-contain">
+                <img src="../../../assets/logos/Argos-logo_branco.png" alt="Logo da Argos"
+                    class="h-8 w-auto object-contain">
                 <p class="self-center text-xl font-semibold">Argos</p>
             </div>
+
             <div class="px-6 py-6 border-b border-white/10 shrink-0">
-                <div id="foto_usuario" class="size-12 rounded-full grid place-items-center bg-main-purple border-2 border-[#2d3a6b] text-light-blue text-xl font-bold"></div>
+                <div id="foto_usuario"
+                    class="size-12 rounded-full grid place-items-center bg-main-purple border-2 border-[#2d3a6b] text-light-blue text-xl font-bold">
+                    
+                </div>
                 <p class="mt-3 text-white/60">Olá,</p>
                 <p class="text-lg font-bold" id="nome_title"></p>
             </div>
+
             <nav class="flex flex-col py-4">
                 <a href="../home.html"
-                    class="flex items-center gap-3 px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                        class="size-5 shrink-0" aria-hidden="true" focusable="false">
-                        <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-                    </svg>
-                    Home
-                </a>
+                    class="px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Home</a>
+                <a href="../chamados/index.html"
+                    class="px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Histórico de Chamados</a>
                 <a href="../previsoes/previsoes.html"
                     class="flex items-center gap-3 px-6 py-3.5 text-sm font-bold text-light-blue border-l-2 border-light-blue bg-light-blue/5 transition-element" aria-current="page">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
@@ -148,29 +136,7 @@
                     Empresas
                 </a>
                 <a href="../funcionarios/index.html"
-                    class="flex items-center gap-3 px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                        class="size-5 shrink-0" aria-hidden="true" focusable="false">
-                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                        <circle cx="9" cy="7" r="4" />
-                        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                    </svg>
-                    Funcionários
-                </a>
-                <a href="../chamados/index.html"
-                    class="flex items-center gap-3 px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                        class="size-5 shrink-0" aria-hidden="true" focusable="false">
-                        <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
-                        <path d="M13 5v2" />
-                        <path d="M13 11v2" />
-                        <path d="M13 17v2" />
-                    </svg>
-                    Histórico de Chamados
-                </a>
+                    class="px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">Funcionários</a>
                 <a href="../relatorio.html"
                     class="flex items-center gap-3 px-6 py-3.5 text-sm text-white/70 border-l-2 border-transparent hover:text-white hover:bg-white/5 transition-element">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
@@ -186,6 +152,7 @@
                 </a>
             </nav>
         </div>
+
         <div class="border-t border-white/10 py-4 shrink-0">
             <a href="../configuracoes/index.html"
                 class="flex items-center gap-3 px-6 py-3.5 text-sm text-white/40 hover:text-white transition-element">
@@ -211,59 +178,64 @@
 
     </aside>
 
-    <main class="flex-1 min-w-0 h-full overflow-hidden p-4 md:p-6">
-        <div class="max-w-[1600px] mx-auto h-full flex flex-col min-h-0">
-            <header class="flex flex-col md:flex-row md:justify-between md:items-center gap-1 mb-4 shrink-0">
-                <div>
-                    <h1 class="text-2xl font-semibold">Previsões para próxima semana </h1>
-                    <p class="text-xs text-white/60 mt-1">O que esperar da próxima semana, com base no histórico de chamados</p>
+    <main class="flex-1 h-full overflow-y-auto p-4 pt-16 md:p-8 md:pt-8">
+        <div class="conteudo-largo mx-auto w-full">
+
+            <header class="flex flex-col justify-between items-center md:flex-row mb-6 mt-1">
+                <div class="flex flex-col w-full md:w-auto">
+                    <h1 class="text-white text-2xl font-semibold mb-1">Previsões</h1>
+                    <p class="text-white/60 text-[12px]">O que esperar das próximas semanas, com base no histórico de chamados</p>
                 </div>
-                <p id="referencia" class="text-xs text-white/60"></p>
+
+                <div class="w-full md:w-auto mt-3 md:mt-0 md:text-right">
+                    <p id="referencia" class="text-[11px] text-white/50"></p>
+                    <p id="aviso-simulado" class="text-[11px] text-yellow-400 mt-1" hidden></p>
+                </div>
             </header>
 
-            <section id="cards" class="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-4 shrink-0"></section>
+            <section id="cards" aria-label="Resumo das previsões" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4"></section>
 
-            <section class="dashboard-content">
-                <div class="dashboard-left">
-                    <article class="dashboard-panel border border-white/10 rounded-xl bg-[#0D1924] p-4 min-h-0 flex flex-col">
-                        <div class="mb-3 shrink-0">
-                            <h2 class="text-sm font-bold">Previsão de chamados por dia e horário</h2>
-                            <p class="text-xs text-white/60 mt-0.5">Em quais dias e horários os alertas da próxima semana se concentram</p>
-                        </div>
-                        <div class="flex-1 min-h-0 flex items-stretch gap-3">
-                            <div id="mapa-calor" class="flex-1 min-w-0 min-h-0 flex items-center"></div>
-                            <div id="mapa-calor-legenda" class="heatmap-legend"></div>
-                        </div>
-                        <p id="mapa-calor-insight" class="text-[11px] text-white/60 mt-3 border-t border-white/10 pt-3 shrink-0"></p>
-                    </article>
+            <div class="paineis-lado mb-4">
 
-                    <article class="dashboard-panel border border-white/10 rounded-xl bg-[#0D1924] p-4 min-h-0 flex flex-col">
-                        <div class="mb-2 shrink-0">
-                            <h2 class="text-sm font-bold">Previsão de chamados para próximas semanas</h2>
-                            <p id="periodo-grafico" class="text-xs text-white/60 mt-0.5"></p>
-                        </div>
-                        <div class="chart-area">
-                            <canvas id="grafico-previsao"></canvas>
-                        </div>
-                    </article>
+            <section class="painel rounded-xl border border-white/10 bg-[#0D1924] p-4">
+                <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+                    <div>
+                        <h2 class="text-base font-bold">Previsões de chamado</h2>
+                        <p id="subtitulo-previsoes" class="text-[11px] text-white/50 mt-1"></p>
+                    </div>
+                    <div class="abas" role="tablist" aria-label="Escolher a visão da previsão">
+                        <button type="button" id="aba-dias" class="aba" role="tab" aria-selected="true" aria-controls="visao-dias" data-visao="dias">Dias</button>
+                        <button type="button" id="aba-semanas" class="aba" role="tab" aria-selected="false" aria-controls="visao-semanas" data-visao="semanas">Semanas</button>
+                    </div>
                 </div>
 
-                <article class="dashboard-panel border border-white/10 rounded-xl bg-[#0D1924] p-4 min-h-0 flex flex-col">
-                    <div class="mb-3 shrink-0">
-                        <h2 class="text-sm font-bold">Empresas que exigem mais atenção</h2>
-                        <p id="periodo-tabela" class="text-xs text-white/60 mt-0.5">Ordenadas por esforço estimado (alertas previstos × tempo médio de resolução)</p>
+                <div id="visao-dias" class="vista" role="tabpanel" aria-labelledby="aba-dias">
+                    <div class="mapa-area">
+                        <div id="mapa-calor"></div>
+                        <div id="mapa-calor-legenda" class="heatmap-legend"></div>
                     </div>
-                    <div id="tabela-empresas" class="flex-1 min-h-0 overflow-auto"></div>
+                    <p id="mapa-calor-clima" class="legenda-mapa"></p>
+                </div>
 
-                    <div id="analise-modelos" class="shrink-0 border-t border-white/10 pt-3 mt-3">
-                        <h2 class="text-sm font-bold">Análise por modelo monitorado</h2>
-                        <p class="text-xs text-white/60 mt-0.5 mb-2">Modelos com mais chamados e o componente com mais anomalias no histórico</p>
-                        <div id="tabela-modelos"></div>
-                        <p id="nota-modelos" class="nota-grafico mt-2"></p>
+                <div id="visao-semanas" class="vista" role="tabpanel" aria-labelledby="aba-semanas" hidden>
+                    <div class="chart-area">
+                        <canvas id="grafico-previsao"></canvas>
                     </div>
-                </article>
+                </div>
             </section>
+
+            <section class="painel rounded-xl border border-white/10 bg-[#0D1924] p-4">
+                <h2 class="text-base font-bold">Empresas que exigem mais atenção</h2>
+                <p class="text-[11px] text-white/50 mt-1 mb-2">Da empresa com maior risco de SLA para a de menor risco</p>
+
+                <div id="tabela-empresas" class="overflow-x-auto"></div>
+                <p id="explicacao" class="explicacao-tabela"></p>
+            </section>
+
+            </div>
+
         </div>
     </main>
 </body>
+
 </html>

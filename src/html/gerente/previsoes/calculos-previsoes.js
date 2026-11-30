@@ -1,6 +1,13 @@
 const DIAS_DA_SEMANA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const FAIXAS_HORARIO = ["0–4h", "4–8h", "8–12h", "12–16h", "16–20h", "20–24h"];
 const MILISSEGUNDOS_SEMANA = 7 * 24 * 60 * 60 * 1000;
+const HORAS_SEMANA_POR_ANALISTA = 40;
+
+const META_CARGA = 80;
+const LIMITE_CARGA = 100;
+
+const RISCO_ALTO = 100; 
+const RISCO_MEDIO = 80;  
 
 function somarDias(data, dias) {
     const nova = new Date(data);
@@ -65,17 +72,6 @@ function contarChamadosPorSemana(chamados, primeiraSemana, quantidade, empresa) 
     return contagens;
 }
 
-function contarConcluidosPorSemana(chamados, primeiraSemana, quantidade) {
-    const contagens = Array(quantidade).fill(0);
-    for (let i = 0; i < chamados.length; i++) {
-        if (!chamados[i].concluido_em) continue;
-        const concluido = new Date(chamados[i].concluido_em);
-        const semana = Math.floor((concluido - primeiraSemana) / MILISSEGUNDOS_SEMANA);
-        if (semana >= 0 && semana < quantidade) contagens[semana]++;
-    }
-    return contagens;
-}
-
 function preverSemanas(historico, quantidade) {
     const reta = regressaoLinear(historico);
     const erro = erroDaReta(historico, reta);
@@ -91,15 +87,6 @@ function preverSemanas(historico, quantidade) {
         });
     }
     return previsoes;
-}
-
-function calcularCapacidadeEquipe(concluidosPorSemana, quantidadeAnalistas) {
-    const mediaSemanal = media(concluidosPorSemana);
-    const porAnalista = quantidadeAnalistas > 0 ? mediaSemanal / quantidadeAnalistas : 0;
-    return {
-        porAnalista: porAnalista,
-        total: porAnalista * quantidadeAnalistas
-    };
 }
 
 function distribuirPrevisaoPorDiaEHorario(chamados, inicio, fim, totalPrevisto) {
@@ -174,25 +161,29 @@ function calcularPrevisoes(dados, agora) {
     const fimHistorico = semanaAtual;
     const proximaSemana = somarDias(semanaAtual, 7);
     const fimProximaSemana = somarDias(proximaSemana, 7);
-
     const historicoCompleto = contarChamadosPorSemana(
         dados.chamados, inicioHistorico, quantidadeSemanasModelo
     );
     const previsoesFuturas = preverSemanas(historicoCompleto, quantidadeSemanasPrevistas + 1).slice(1);
     const previsao = previsoesFuturas[0];
 
-    const concluidos = contarConcluidosPorSemana(dados.chamados, inicioHistorico, quantidadeSemanasModelo);
-    const quantidadeAnalistas = dados.equipe ? dados.equipe.quantidadeAnalistas : 0;
-    const capacidade = calcularCapacidadeEquipe(concluidos, quantidadeAnalistas);
-    const alertasPorAnalista = quantidadeAnalistas > 0 ? previsao.valor / quantidadeAnalistas : 0;
-    const carga = capacidade.total > 0 ? Math.round((previsao.valor / capacidade.total) * 100) : 0;
-
     const semanaAnterior = historicoCompleto[historicoCompleto.length - 1];
     const variacao = semanaAnterior > 0
         ? Math.round(((previsao.valor - semanaAnterior) / semanaAnterior) * 100)
         : null;
 
-    const retaDeTendencia = regressaoLinear(historicoCompleto);
+    const quantidadeAnalistas = dados.equipe ? dados.equipe.quantidadeAnalistas : 0;
+    const tempoMedioGeral = calcularTempoMedioResolucao(dados.chamados, inicioHistorico, fimHistorico, null);
+    const capacidadeHoras = quantidadeAnalistas * HORAS_SEMANA_POR_ANALISTA;
+    const esforcoTotalHoras = previsao.valor * tempoMedioGeral;
+    const carga = capacidadeHoras > 0 ? Math.round((esforcoTotalHoras / capacidadeHoras) * 100) : 0;
+    const capacidadeAlertas = tempoMedioGeral > 0 ? capacidadeHoras / tempoMedioGeral : 0;
+
+    const reta = regressaoLinear(historicoCompleto);
+    const valorDaReta = function (x) {
+        return Math.round(Math.max(0, reta.a * x + reta.b) * 10) / 10;
+    };
+
     const semanasGrafico = [];
     const inicioVisivel = quantidadeSemanasModelo - quantidadeSemanasVisiveis;
     for (let i = inicioVisivel; i < quantidadeSemanasModelo; i++) {
@@ -200,35 +191,38 @@ function calcularPrevisoes(dados, agora) {
             inicio: somarDias(inicioHistorico, 7 * i),
             tipo: "historico",
             valor: historicoCompleto[i],
-            tendencia: Math.max(0, retaDeTendencia.a * i + retaDeTendencia.b)
+            tendencia: valorDaReta(i)
         });
     }
-    // semana em andamento: aparece no eixo sem barra, para não parecer que falta uma semana
-    semanasGrafico.push({
-        inicio: semanaAtual,
-        tipo: "atual",
-        tendencia: Math.max(0, retaDeTendencia.a * quantidadeSemanasModelo + retaDeTendencia.b)
-    });
+    semanasGrafico.push({ inicio: semanaAtual, tipo: "atual", tendencia: valorDaReta(quantidadeSemanasModelo) });
     for (let i = 0; i < previsoesFuturas.length; i++) {
         semanasGrafico.push({
             inicio: somarDias(proximaSemana, 7 * i),
             tipo: "previsao",
-            // a semana atual (ainda incompleta) ocupa a posição quantidadeSemanasModelo da reta
-            tendencia: Math.max(0, retaDeTendencia.a * (quantidadeSemanasModelo + 1 + i) + retaDeTendencia.b),
+            tendencia: valorDaReta(quantidadeSemanasModelo + 1 + i),
             ...previsoesFuturas[i]
         });
     }
 
+    const fatorDeCarga = Math.max(1, carga / 100);
     const empresas = [];
     for (let i = 0; i < dados.contratos.length; i++) {
         const contrato = dados.contratos[i];
         const historicoEmpresa = contarChamadosPorSemana(
             dados.chamados, inicioHistorico, quantidadeSemanasModelo, contrato.empresa
         );
-        const estimativa = preverSemanas(historicoEmpresa, 2)[1]; 
+        const estimativa = preverSemanas(historicoEmpresa, 2)[1];
         const tempoMedioHoras = calcularTempoMedioResolucao(
             dados.chamados, inicioHistorico, fimHistorico, contrato.empresa
         );
+        const tempoEstimadoHoras = tempoMedioHoras * fatorDeCarga;
+        const usoDoPrazo = Math.round((tempoEstimadoHoras / contrato.prazoResolucaoHoras) * 100);
+
+        let risco = "baixo";
+        if (tempoMedioHoras === 0) risco = "semdados";
+        else if (usoDoPrazo > RISCO_ALTO) risco = "alto";
+        else if (usoDoPrazo >= RISCO_MEDIO) risco = "medio";
+
         empresas.push({
             empresa: contrato.empresa,
             prazoHoras: contrato.prazoResolucaoHoras,
@@ -236,12 +230,26 @@ function calcularPrevisoes(dados, agora) {
             minimo: estimativa.minimo,
             maximo: estimativa.maximo,
             tempoMedioHoras: tempoMedioHoras,
+            tempoEstimadoHoras: tempoEstimadoHoras,
             esforcoHoras: estimativa.valor * tempoMedioHoras,
-            dentroSla: tempoMedioHoras <= contrato.prazoResolucaoHoras
+            semTempo: tempoMedioHoras === 0,
+            usoDoPrazo: usoDoPrazo,
+            risco: risco
         });
     }
 
-    empresas.sort((a, b) => b.esforcoHoras - a.esforcoHoras);
+    empresas.sort(function (a, b) {
+        if (a.semTempo !== b.semTempo) return a.semTempo ? 1 : -1;
+        if (b.usoDoPrazo !== a.usoDoPrazo) return b.usoDoPrazo - a.usoDoPrazo;
+        return b.alertasPrevistos - a.alertasPrevistos;
+    });
+
+    let empresaMaiorEsforco = null;
+    for (let i = 0; i < empresas.length; i++) {
+        if (!empresaMaiorEsforco || empresas[i].esforcoHoras > empresaMaiorEsforco.esforcoHoras) {
+            empresaMaiorEsforco = empresas[i];
+        }
+    }
 
     return {
         agora,
@@ -256,10 +264,12 @@ function calcularPrevisoes(dados, agora) {
         semanaAnterior,
         variacao,
         quantidadeAnalistas,
-        capacidade,
-        alertasPorAnalista,
+        tempoMedioGeral,
+        capacidadeHoras,
+        capacidadeAlertas,
+        esforcoTotalHoras,
         carga,
-        empresaMaiorEsforco: empresas.length > 0 ? empresas[0] : null,
+        empresaMaiorEsforco,
         empresas,
         calor: distribuirPrevisaoPorDiaEHorario(
             dados.chamados, inicioHistorico, fimHistorico, previsao.valor
