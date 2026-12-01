@@ -19,10 +19,11 @@ const LIMITES_PADRAO = {
     pacotes: 30
 };
 
-const JIRA_BASE_URL = "https://argos-cisco.atlassian.net/browse";
+const JIRA_BASE_URL = "https://argos-monit.atlassian.net/browse";
 
 let dados;
 let tooltipGraficoEl = null;
+let instanciasChart = {};
 let estadoAlertas = {
     inicio: "",
     fim: "",
@@ -130,7 +131,15 @@ function mostrarTooltipGrafico(alvo, rotulo, valor, cor) {
 
     tooltipGraficoEl.classList.remove("hidden");
 
-    let rectAlvo = alvo.getBoundingClientRect();
+    let rectAlvo = alvo && typeof alvo.getBoundingClientRect === "function"
+        ? alvo.getBoundingClientRect()
+        : {
+            left: alvo ? alvo.x : 0,
+            top: alvo ? alvo.y : 0,
+            width: 0,
+            height: 0,
+            bottom: alvo ? alvo.y : 0
+        };
     let rectTooltip = tooltipGraficoEl.getBoundingClientRect();
 
     let esquerda = rectAlvo.left + rectAlvo.width / 2 - rectTooltip.width / 2;
@@ -156,234 +165,281 @@ function esconderTooltipGrafico() {
     }
 }
 
-function animarEntradaLinha(pathLinha, areaPreenchida, grupoPontos) {
-    if (pathLinha && typeof pathLinha.getTotalLength === "function") {
-        let comprimento = pathLinha.getTotalLength();
-        pathLinha.style.strokeDasharray = comprimento;
-        pathLinha.style.strokeDashoffset = comprimento;
-
-        requestAnimationFrame(function () {
-            pathLinha.style.transition = "stroke-dashoffset 650ms cubic-bezier(0.22, 1, 0.36, 1)";
-            pathLinha.style.strokeDashoffset = "0";
-        });
+function hexParaRgba(hex, alpha) {
+    let valor = String(hex || "").replace("#", "").trim();
+    if (valor.length === 3) {
+        valor = valor.split("").map(function (caractere) {
+            return caractere + caractere;
+        }).join("");
+    }
+    if (valor.length !== 6) {
+        return `rgba(255, 255, 255, ${alpha})`;
     }
 
-    if (areaPreenchida) {
-        areaPreenchida.style.opacity = "0";
-        requestAnimationFrame(function () {
-            areaPreenchida.style.transition = "opacity 600ms ease-out 120ms";
-            areaPreenchida.style.opacity = "1";
-        });
-    }
-
-    if (grupoPontos) {
-        grupoPontos.style.opacity = "0";
-        setTimeout(function () {
-            grupoPontos.style.transition = "opacity 300ms ease-out";
-            grupoPontos.style.opacity = "1";
-        }, 280);
-    }
+    let vermelho = parseInt(valor.slice(0, 2), 16);
+    let verde = parseInt(valor.slice(2, 4), 16);
+    let azul = parseInt(valor.slice(4, 6), 16);
+    return `rgba(${vermelho}, ${verde}, ${azul}, ${alpha})`;
 }
 
-function renderizarSerieLinhaSVG(grafico, pontos, corBase, limiteCritico, limiteAtencao, tetoEscala, idUnico) {
-    const SVG_NS = "http://www.w3.org/2000/svg";
-    const larguraView = 600;
-    const alturaView = 180;
-    const padX = 8;
-    const padTop = 8;
-    const padBottom = 6;
-    const larguraUtil = larguraView - padX * 2;
-    const alturaUtil = alturaView - padTop - padBottom;
+function criarGradienteGrafico(contexto, corBase) {
+    let area = contexto.chart.chartArea;
+    if (!area) return hexParaRgba(corBase, 0.28);
 
-    let svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("viewBox", `0 0 ${larguraView} ${alturaView}`);
-    svg.setAttribute("preserveAspectRatio", "none");
-    svg.classList.add("w-full", "h-full", "overflow-visible", "block");
+    let gradiente = contexto.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+    gradiente.addColorStop(0, hexParaRgba(corBase, 0.28));
+    gradiente.addColorStop(1, hexParaRgba(corBase, 0));
+    return gradiente;
+}
 
-    // Grade horizontal sutil (50% e topo)
-    [0.5, 1].forEach(function (fator) {
-        let yGrade = padTop + alturaUtil * (1 - fator);
-        let linhaGrade = document.createElementNS(SVG_NS, "line");
-        linhaGrade.setAttribute("x1", padX);
-        linhaGrade.setAttribute("x2", larguraView - padX);
-        linhaGrade.setAttribute("y1", yGrade);
-        linhaGrade.setAttribute("y2", yGrade);
-        linhaGrade.setAttribute("stroke", "rgba(255,255,255,0.05)");
-        linhaGrade.setAttribute("stroke-width", "1");
-        linhaGrade.setAttribute("vector-effect", "non-scaling-stroke");
-        svg.appendChild(linhaGrade);
-    });
+function corPontoGrafico(contexto, corBase, limiteAtencao, limiteCritico) {
+    let valor = contexto.raw;
+    if (!Number.isFinite(valor)) return corBase;
+    if (Number.isFinite(limiteCritico) && valor >= limiteCritico) return "#EF4444";
+    if (Number.isFinite(limiteAtencao) && valor >= limiteAtencao) return "#F59E0B";
+    return corBase;
+}
 
-    // Gradiente da área sob a linha
-    let defs = document.createElementNS(SVG_NS, "defs");
-    let gradiente = document.createElementNS(SVG_NS, "linearGradient");
-    let gradId = "grad-linha-" + idUnico;
-    gradiente.setAttribute("id", gradId);
-    gradiente.setAttribute("x1", "0%");
-    gradiente.setAttribute("y1", "0%");
-    gradiente.setAttribute("x2", "0%");
-    gradiente.setAttribute("y2", "100%");
+const pluginLinhasLimite = {
+    id: "linhasLimite",
+    afterDatasetsDraw: function (chart, args, opcoes) {
+        if (!opcoes || !chart.chartArea) return;
 
-    let stopTop = document.createElementNS(SVG_NS, "stop");
-    stopTop.setAttribute("offset", "0%");
-    stopTop.setAttribute("stop-color", corBase);
-    stopTop.setAttribute("stop-opacity", "0.28");
+        let limites = [
+            { valor: opcoes.atencao, cor: "rgba(251, 191, 36, 0.75)" },
+            { valor: opcoes.critico, cor: "rgba(248, 113, 113, 0.80)" }
+        ];
 
-    let stopBottom = document.createElementNS(SVG_NS, "stop");
-    stopBottom.setAttribute("offset", "100%");
-    stopBottom.setAttribute("stop-color", corBase);
-    stopBottom.setAttribute("stop-opacity", "0.0");
+        for (let i = 0; i < limites.length; i++) {
+            let valor = limites[i].valor;
+            if (!Number.isFinite(valor) || valor <= 0 || valor > opcoes.teto) continue;
 
-    gradiente.appendChild(stopTop);
-    gradiente.appendChild(stopBottom);
-    defs.appendChild(gradiente);
-    svg.appendChild(defs);
+            let y = chart.scales.y.getPixelForValue(valor);
+            if (y < chart.chartArea.top || y > chart.chartArea.bottom) continue;
 
-    // Calcula coordenadas (x, y) de cada ponto
-    let coordenadas = pontos.map(function (ponto, indice) {
-        let ratioX = pontos.length === 1 ? 0.5 : indice / (pontos.length - 1);
-        let x = padX + ratioX * larguraUtil;
-        let valorNormalizado = Math.min(Math.max(ponto.valor / tetoEscala, 0), 1);
-        let y = padTop + alturaUtil * (1 - valorNormalizado);
-
-        let corPonto = corBase;
-        if (ponto.valor >= limiteCritico) {
-            corPonto = "#EF4444";
-        } else if (ponto.valor >= limiteAtencao) {
-            corPonto = "#F59E0B";
+            let ctx = chart.ctx;
+            ctx.save();
+            ctx.beginPath();
+            ctx.setLineDash([5, 4]);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = limites[i].cor;
+            ctx.moveTo(chart.chartArea.left, y);
+            ctx.lineTo(chart.chartArea.right, y);
+            ctx.stroke();
+            ctx.restore();
         }
-
-        return {
-            x: x,
-            y: y,
-            rotulo: ponto.rotulo || dataBr(ponto.dia),
-            valor: ponto.valor,
-            cor: corPonto
-        };
-    });
-
-    // Linha guia vertical no hover
-    let guiaHover = document.createElementNS(SVG_NS, "line");
-    guiaHover.setAttribute("y1", padTop);
-    guiaHover.setAttribute("y2", alturaView - padBottom);
-    guiaHover.setAttribute("stroke", "rgba(255,255,255,0.22)");
-    guiaHover.setAttribute("stroke-width", "1");
-    guiaHover.setAttribute("stroke-dasharray", "3 3");
-    guiaHover.setAttribute("vector-effect", "non-scaling-stroke");
-    guiaHover.style.opacity = "0";
-    svg.appendChild(guiaHover);
-
-    let areaPath = null;
-    let linhaPath = null;
-
-    if (coordenadas.length > 1) {
-        let dLinha = coordenadas
-            .map(function (c, i) {
-                return (i === 0 ? "M " : "L ") + c.x.toFixed(2) + " " + c.y.toFixed(2);
-            })
-            .join(" ");
-
-        let baseY = (alturaView - padBottom).toFixed(2);
-        let dArea =
-            dLinha +
-            ` L ${coordenadas[coordenadas.length - 1].x.toFixed(2)} ${baseY}` +
-            ` L ${coordenadas[0].x.toFixed(2)} ${baseY} Z`;
-
-        areaPath = document.createElementNS(SVG_NS, "path");
-        areaPath.setAttribute("d", dArea);
-        areaPath.setAttribute("fill", `url(#${gradId})`);
-        svg.appendChild(areaPath);
-
-        linhaPath = document.createElementNS(SVG_NS, "path");
-        linhaPath.setAttribute("d", dLinha);
-        linhaPath.setAttribute("fill", "none");
-        linhaPath.setAttribute("stroke", corBase);
-        linhaPath.setAttribute("stroke-width", "2.25");
-        linhaPath.setAttribute("stroke-linecap", "round");
-        linhaPath.setAttribute("stroke-linejoin", "round");
-        linhaPath.setAttribute("vector-effect", "non-scaling-stroke");
-        svg.appendChild(linhaPath);
     }
+};
 
-    grafico.appendChild(svg);
+const pluginGuiaHover = {
+    id: "guiaHover",
+    afterDraw: function (chart) {
+        let ativos = chart.getActiveElements();
+        if (!ativos.length || !chart.chartArea) return;
 
-    // Camada HTML sobreposta para pontos circulares sem distorção de aspect-ratio e áreas de hover
-    let camadaInteracao = document.createElement("div");
-    camadaInteracao.className = "absolute inset-0 z-20";
+        let x = chart.scales.x.getPixelForValue(ativos[0].index);
+        if (!Number.isFinite(x)) return;
 
-    let larguraColunaPct = 100 / coordenadas.length;
+        let ctx = chart.ctx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.moveTo(x, chart.chartArea.top);
+        ctx.lineTo(x, chart.chartArea.bottom);
+        ctx.stroke();
+        ctx.restore();
+    }
+};
 
-    coordenadas.forEach(function (c) {
-        let leftPct = (c.x / larguraView) * 100;
-        let topPct = (c.y / alturaView) * 100;
+function criarPluginTooltipGrafico(corBase, limiteAtencao, limiteCritico) {
+    return {
+        id: "tooltipExternoGrafico",
+        afterEvent: function (chart, args) {
+            let evento = args.event;
+            if (evento.type === "mouseout" || evento.type === "mouseleave") {
+                esconderTooltipGrafico();
+                return;
+            }
+            if (evento.type !== "mousemove" && evento.type !== "click") return;
 
-        // Marcador circular do ponto (cor muda automaticamente se atingir atenção/crítico)
-        let pontoEl = document.createElement("div");
-        pontoEl.className =
-            "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0D1924] transition-transform duration-150";
-        let tamanhoPonto = coordenadas.length > 22 ? 6 : 8;
-        pontoEl.style.width = tamanhoPonto + "px";
-        pontoEl.style.height = tamanhoPonto + "px";
-        pontoEl.style.left = leftPct + "%";
-        pontoEl.style.top = topPct + "%";
-        pontoEl.style.backgroundColor = c.cor;
+            let elementos = chart.getElementsAtEventForMode(
+                evento,
+                "index",
+                { intersect: false },
+                true
+            );
+            if (!elementos.length) {
+                esconderTooltipGrafico();
+                return;
+            }
 
-        // Faixa vertical invisível para facilitar o hover no ponto mesmo em telas mobile/desktop
-        let zonaHover = document.createElement("div");
-        zonaHover.className = "absolute top-0 bottom-0 -translate-x-1/2 cursor-pointer";
-        zonaHover.style.left = leftPct + "%";
-        zonaHover.style.width = Math.max(larguraColunaPct, 3) + "%";
+            let elemento = elementos[0];
+            let valor = chart.data.datasets[0].data[elemento.index];
+            let rotulo = chart.data.labels[elemento.index];
+            let cor = corPontoGrafico({ raw: valor }, corBase, limiteAtencao, limiteCritico);
+            let rectCanvas = chart.canvas.getBoundingClientRect();
 
-        zonaHover.addEventListener("mouseenter", function () {
-            pontoEl.style.transform = "translate(-50%, -50%) scale(1.65)";
-            pontoEl.style.boxShadow = "0 0 10px " + c.cor;
-            guiaHover.setAttribute("x1", c.x);
-            guiaHover.setAttribute("x2", c.x);
-            guiaHover.style.opacity = "1";
-            mostrarTooltipGrafico(pontoEl, c.rotulo, c.valor, c.cor);
-        });
-
-        zonaHover.addEventListener("mouseleave", function () {
-            pontoEl.style.transform = "translate(-50%, -50%) scale(1)";
-            pontoEl.style.boxShadow = "none";
-            guiaHover.style.opacity = "0";
-            esconderTooltipGrafico();
-        });
-
-        camadaInteracao.appendChild(pontoEl);
-        camadaInteracao.appendChild(zonaHover);
-    });
-
-    grafico.appendChild(camadaInteracao);
-    animarEntradaLinha(linhaPath, areaPath, camadaInteracao);
+            mostrarTooltipGrafico(
+                {
+                    x: rectCanvas.left + elemento.element.x,
+                    y: rectCanvas.top + elemento.element.y
+                },
+                rotulo,
+                valor,
+                cor
+            );
+        }
+    };
 }
 
-function vincularInteracaoBarra(coluna, barra, rotulo, valor, cor) {
-    coluna.className = "relative flex-1 h-full flex items-end min-w-[3px] cursor-pointer";
-    barra.style.transformOrigin = "bottom center";
+function obterCanvasGrafico(idContainer, rotuloAcessivel) {
+    let container = document.getElementById(idContainer);
+    if (!container) return null;
 
-    coluna.addEventListener("mouseenter", function () {
-        barra.dataset.hoverAtivo = "1";
-        coluna.style.zIndex = "20";
-        barra.style.opacity = "1";
-        barra.style.transition =
-            "transform 180ms ease-out, filter 180ms ease-out, box-shadow 180ms ease-out";
-        barra.style.transform = "scaleY(1.06) scaleX(1.25)";
-        barra.style.filter = "brightness(1.22)";
-        barra.style.boxShadow = "0 0 12px " + cor + "66";
-        mostrarTooltipGrafico(barra, rotulo, valor, cor);
-    });
+    let canvas = container.querySelector("canvas");
+    if (!canvas) {
+        container.innerHTML = "";
+        canvas = document.createElement("canvas");
+        canvas.className = "w-full h-full block";
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", rotuloAcessivel);
+        container.appendChild(canvas);
+    }
+    return canvas;
+}
 
-    coluna.addEventListener("mouseleave", function () {
-        barra.dataset.hoverAtivo = "0";
-        coluna.style.zIndex = "auto";
-        barra.style.transition =
-            "transform 180ms ease-out, filter 180ms ease-out, box-shadow 180ms ease-out";
-        barra.style.transform = "scaleY(1) scaleX(1)";
-        barra.style.filter = "none";
-        barra.style.boxShadow = "none";
-        esconderTooltipGrafico();
+function mostrarMensagemGrafico(grafico, mensagem) {
+    if (!grafico) return;
+
+    if (instanciasChart[grafico.id]) {
+        instanciasChart[grafico.id].destroy();
+        instanciasChart[grafico.id] = null;
+    }
+
+    grafico.innerHTML =
+        '<div class="h-full flex items-center justify-center"><p class="text-xs text-white/40">' +
+        escapeHTML(mensagem) +
+        "</p></div>";
+}
+
+function destruirGraficos() {
+    Object.keys(instanciasChart).forEach(function (id) {
+        if (instanciasChart[id]) {
+            instanciasChart[id].destroy();
+            instanciasChart[id] = null;
+        }
     });
+}
+
+function criarConfiguracaoGrafico(pontos, corBase, limiteAtencao, limiteCritico, teto) {
+    return {
+        type: "line",
+        data: {
+            labels: pontos.map(function (ponto) {
+                return ponto.rotulo;
+            }),
+            datasets: [
+                {
+                    label: "Leitura",
+                    data: pontos.map(function (ponto) {
+                        return ponto.valor;
+                    }),
+                    borderColor: corBase,
+                    backgroundColor: function (contexto) {
+                        return criarGradienteGrafico(contexto, corBase);
+                    },
+                    borderWidth: 2.25,
+                    borderCapStyle: "round",
+                    borderJoinStyle: "round",
+                    tension: 0,
+                    fill: true,
+                    pointRadius: pontos.length > 22 ? 3 : 4,
+                    pointHoverRadius: pontos.length > 22 ? 5 : 6.6,
+                    pointBackgroundColor: function (contexto) {
+                        return corPontoGrafico(contexto, corBase, limiteAtencao, limiteCritico);
+                    },
+                    pointBorderColor: "#0D1924",
+                    pointBorderWidth: 2,
+                    pointHoverBorderColor: "#0D1924",
+                    pointHoverBorderWidth: 2
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: {
+                duration: 650,
+                easing: "easeOutQuart"
+            },
+            interaction: {
+                mode: "index",
+                intersect: false
+            },
+            layout: {
+                padding: {
+                    top: 8,
+                    right: 8,
+                    bottom: 6,
+                    left: 8
+                }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: { enabled: false },
+                linhasLimite: {
+                    atencao: limiteAtencao,
+                    critico: limiteCritico,
+                    teto: teto
+                }
+            },
+            scales: {
+                x: { display: false },
+                y: {
+                    min: 0,
+                    max: teto,
+                    grid: {
+                        drawTicks: false,
+                        color: function (contexto) {
+                            return contexto.tick.value === 0
+                                ? "transparent"
+                                : "rgba(255, 255, 255, 0.05)";
+                        }
+                    },
+                    border: { display: false },
+                    ticks: {
+                        display: false,
+                        stepSize: teto / 2
+                    }
+                }
+            }
+        },
+        plugins: [
+            pluginLinhasLimite,
+            pluginGuiaHover,
+            criarPluginTooltipGrafico(corBase, limiteAtencao, limiteCritico)
+        ]
+    };
+}
+
+function criarGrafico(idContainer, pontos, corBase, limiteAtencao, limiteCritico, teto, rotuloAcessivel) {
+    if (typeof Chart === "undefined") {
+        mostrarMensagemGrafico(document.getElementById(idContainer), "Gráfico indisponível.");
+        return;
+    }
+
+    let canvas = obterCanvasGrafico(idContainer, rotuloAcessivel);
+    if (!canvas) return;
+
+    if (instanciasChart[idContainer]) {
+        instanciasChart[idContainer].destroy();
+        instanciasChart[idContainer] = null;
+    }
+
+    let config = criarConfiguracaoGrafico(pontos, corBase, limiteAtencao, limiteCritico, teto);
+    instanciasChart[idContainer] = new Chart(canvas, config);
 }
 
 function animarContagemPercentual(elemento, valorFinal, duracaoMs = 680) {
@@ -991,6 +1047,7 @@ function configurarFiltro(nomeFiltro, atualizar) {
 
 function mostrarGraficos(dataInicio, dataFim, modo) {
     esconderTooltipGrafico();
+    destruirGraficos();
 
     let usando24h = modo === "24h";
     let filtrado;
@@ -1080,35 +1137,10 @@ function mostrarGraficos(dataInicio, dataFim, modo) {
     }
 }
 
-function renderizarLinhasLimiar(grafico, limiteCritico, limiteAtencao, tetoEscala) {
-    if (Number.isFinite(limiteAtencao) && limiteAtencao > 0 && limiteAtencao < limiteCritico) {
-        let posAtencao = (limiteAtencao / tetoEscala) * 100;
-        if (posAtencao > 0 && posAtencao < 100) {
-            let linhaAtencao = document.createElement("div");
-            linhaAtencao.className =
-                "pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-400/75 z-10";
-            linhaAtencao.style.bottom = posAtencao + "%";
-            grafico.appendChild(linhaAtencao);
-        }
-    }
-
-    if (Number.isFinite(limiteCritico) && limiteCritico > 0) {
-        let posCritico = (limiteCritico / tetoEscala) * 100;
-        if (posCritico > 0 && posCritico <= 100) {
-            let linhaLimite = document.createElement("div");
-            linhaLimite.className =
-                "pointer-events-none absolute inset-x-0 border-t border-dashed border-red-400/80 z-10";
-            linhaLimite.style.bottom = posCritico + "%";
-            grafico.appendChild(linhaLimite);
-        }
-    }
-}
-
 function desenharGrafico(id, historico, metrica, cor, limiteCritico, limiteAtencao) {
     let grafico = document.getElementById(id);
     if (!grafico) return;
 
-    grafico.innerHTML = "";
     preencherTexto("atencao-label-" + metrica, limiteAtencao + "%");
     preencherTexto("limite-label-" + metrica, limiteCritico + "%");
 
@@ -1131,21 +1163,20 @@ function desenharGrafico(id, historico, metrica, cor, limiteCritico, limiteAtenc
     if (pontosValidos.length === 0) {
         preencherTexto("media-" + metrica, "—");
         preencherTexto("pico-" + metrica, "—");
-        grafico.innerHTML =
-            '<div class="h-full flex items-center justify-center"><p class="text-xs text-white/40">Sem leituras no período</p></div>';
+        mostrarMensagemGrafico(grafico, "Sem leituras no período");
         return;
     }
 
-    renderizarSerieLinhaSVG(
-        grafico,
+    let nomeMetrica = NOMES[metrica] || metrica;
+    criarGrafico(
+        id,
         pontosValidos,
         cor,
-        limiteCritico,
         limiteAtencao,
+        limiteCritico,
         100,
-        metrica
+        "Gráfico de uso de " + nomeMetrica + " com linhas de atenção e crítico"
     );
-    renderizarLinhasLimiar(grafico, limiteCritico, limiteAtencao, 100);
 
     let media = soma / pontosValidos.length;
     preencherTexto("media-" + metrica, formatarNumero(media, 1) + "%");
@@ -1165,7 +1196,6 @@ function desenharGraficoPerdaPacotes(id, historico, limiteCritico, limiteAtencao
     let grafico = document.getElementById(id);
     if (!grafico) return;
 
-    grafico.innerHTML = "";
     preencherTexto("atencao-label-pacotes", limiteAtencao + "%");
     preencherTexto("limite-label-pacotes", limiteCritico + "%");
 
@@ -1187,8 +1217,7 @@ function desenharGraficoPerdaPacotes(id, historico, limiteCritico, limiteAtencao
     if (pontosValidos.length === 0) {
         preencherTexto("media-pacotes", "—");
         preencherTexto("pico-pacotes", "—");
-        grafico.innerHTML =
-            '<div class="h-full flex items-center justify-center"><p class="text-xs text-white/40">Sem leituras no período</p></div>';
+        mostrarMensagemGrafico(grafico, "Sem leituras no período");
         return;
     }
 
@@ -1203,16 +1232,15 @@ function desenharGraficoPerdaPacotes(id, historico, limiteCritico, limiteAtencao
         `;
     }
 
-    renderizarSerieLinhaSVG(
-        grafico,
+    criarGrafico(
+        id,
         pontosValidos,
         CORES.pacotes,
-        limiteCritico,
         limiteAtencao,
+        limiteCritico,
         tetoY,
-        "pacotes"
+        "Gráfico de perda de pacotes com linhas de atenção e crítico"
     );
-    renderizarLinhasLimiar(grafico, limiteCritico, limiteAtencao, tetoY);
 
     let media = soma / pontosValidos.length;
     preencherTexto("media-pacotes", formatarNumero(media, 1) + "%");
