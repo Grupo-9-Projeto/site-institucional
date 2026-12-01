@@ -1,0 +1,35 @@
+{
+    "empresasPoucosFuncionarios": [
+        {
+            "nome": "Gama Seguros S.A.",
+            "funcionarios": 1,
+            "status": "Ativa"
+        },
+        {
+            "nome": "Beta Logística S.A.",
+            "funcionarios": 2,
+            "status": "Ativa"
+        },
+        {
+            "nome": "Alfa Telecom Ltda",
+            "funcionarios": 3,
+            "status": "Ativa"
+        },
+        {
+            "nome": "Empresa Cliente Principal",
+            "funcionarios": 4,
+            "status": "Ativa"
+        }
+    ],
+    "chamados": {
+        "emAberto": 7,
+        "emAtendimento": 11,
+        "resolvidos": 26,
+        "criticosEmAberto": 2
+    },
+    "slas": {
+        "disponibilidade": 5,
+        "resolucao": 9,
+        "tempoResposta": 6
+    }
+}

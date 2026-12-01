@@ -65,30 +65,22 @@ async function iniciar() {
 }
 
 // Tenta o banco (back-end). Se falhar ou vier vazio, usa o JSON simulado e guarda o motivo.
+// A tela de previsões utiliza o JSON de demonstração, sem depender do banco.
 async function carregarDados() {
-    try {
-        const resposta = await apiFetch("/previsoes/chamados", { method: "GET" });
-        const temChamados = resposta.dados && Array.isArray(resposta.dados.chamados) && resposta.dados.chamados.length > 0;
+    const resposta = await fetch("./previsoes-dados.json", { cache: "no-store" });
 
-        if (resposta.ok && temChamados) {
-            usandoDadosSimulados = false;
-            return resposta.dados;
-        }
-
-        if (resposta.ok) {
-            motivoSimulado = "o banco não tem chamados no período analisado (últimas 8 semanas)";
-        } else {
-            motivoSimulado = "o back-end respondeu com erro " + resposta.status;
-        }
-    } catch (erro) {
-        if (erro.sessaoExpirada) throw erro;
-        motivoSimulado = "não foi possível conectar ao back-end";
+    if (!resposta.ok) {
+        throw new Error("Não foi possível carregar previsoes-dados.json (HTTP " + resposta.status + ").");
     }
 
-    console.warn("Previsões usando dados simulados: " + motivoSimulado);
-    const resposta = await fetch("./previsoes-dados.json");
+    const dados = await resposta.json();
+    if (!Array.isArray(dados.chamados) || dados.chamados.length === 0) {
+        throw new Error("O mock de previsões não possui chamados para análise.");
+    }
+
     usandoDadosSimulados = true;
-    return await resposta.json();
+    motivoSimulado = "modo de demonstração ativado";
+    return dados;
 }
 
 function carregarNomeDoUsuario() {

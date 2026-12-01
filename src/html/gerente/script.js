@@ -36,52 +36,33 @@ async function carregarDadosRelatorio() {
         const resposta = await fetch("./dados.json");
 
         if (!resposta.ok) {
-            throw new Error("Erro ao carregar JSON");
+            throw new Error(`Não foi possível carregar dados.json (HTTP ${resposta.status}).`);
         }
 
-        dados = await resposta.json();
+        const json = await resposta.json();
+        const registros = Array.isArray(json) ? json : json.dados;
 
+        if (!Array.isArray(registros)) {
+            throw new Error("O arquivo dados.json não contém uma lista válida de registros.");
+        }
+
+        dados = registros.filter(item =>
+            item &&
+            typeof item.empresa === "string" &&
+            typeof item.equipamento === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(item.data) &&
+            ["cpu", "ram", "disco", "rede"].every(metrica => Number.isFinite(Number(item[metrica])))
+        );
+
+        if (dados.length === 0) {
+            throw new Error("Nenhum registro válido foi encontrado em dados.json.");
+        }
+
+        console.info(`Relatório Argos: ${dados.length} registros de telemetria carregados.`);
     } catch (erro) {
         console.error("Erro ao carregar dados do relatório:", erro);
-
-        dados = [
-            {
-                empresa: "Bradesco",
-                equipamento: "FW-CORE-03",
-                data: "2026-09-15",
-                cpu: "95.5",
-                ram: "82.1",
-                disco: "64.0",
-                rede: "450.2"
-            },
-            {
-                empresa: "Bradesco",
-                equipamento: "FW-CORE-02",
-                data: "2026-09-18",
-                cpu: "88.0",
-                ram: "79.4",
-                disco: "55.2",
-                rede: "310.8"
-            },
-            {
-                empresa: "Itaú",
-                equipamento: "SW-ACCESS-01",
-                data: "2026-09-15",
-                cpu: "60.4",
-                ram: "78.0",
-                disco: "50.0",
-                rede: "820.0"
-            },
-            {
-                empresa: "Santander",
-                equipamento: "RT-CORE-01",
-                data: "2026-09-15",
-                cpu: "54.2",
-                ram: "48.6",
-                disco: "30.0",
-                rede: "120.0"
-            }
-        ];
+        dados = [];
+        alert("Não foi possível carregar os dados do relatório. Verifique se dados.json está na mesma pasta de relatorio.html.");
     }
 }
 
@@ -186,11 +167,10 @@ function atualizarResumoRelatorio() {
     const filtrados = filtrarDadosRelatorio();
 
     if (qtdRegistros) {
-        qtdRegistros.textContent = `${filtrados.length} ${
-            filtrados.length === 1
+        qtdRegistros.textContent = `${filtrados.length} ${filtrados.length === 1
                 ? "registro disponível"
                 : "registros disponíveis"
-        }`;
+            }`;
     }
 }
 
@@ -199,13 +179,21 @@ function renderizarEquipamentos() {
 
     if (!selectEquip) return;
 
+    selectEquip.innerHTML = "";
+
+    // Opção para todos os equipamentos
+    const optionTodos = document.createElement("option");
+
+    optionTodos.value = "";
+    optionTodos.textContent = "Todos os equipamentos";
+
+    selectEquip.appendChild(optionTodos);
+
     const equipamentos = [...new Set(
         dados
-            .filter(d => d.empresa === empresaSelecionada)
+            .filter(d => !empresaSelecionada || d.empresa === empresaSelecionada)
             .map(d => d.equipamento)
     )];
-
-    selectEquip.innerHTML = "";
 
     equipamentos.forEach(eq => {
         const option = document.createElement("option");
@@ -216,9 +204,8 @@ function renderizarEquipamentos() {
         selectEquip.appendChild(option);
     });
 
-    equipamentoSelecionado = equipamentos[0] || "";
-
-    selectEquip.value = equipamentoSelecionado;
+    equipamentoSelecionado = "";
+    selectEquip.value = "";
 
     atualizarResumoRelatorio();
 }
@@ -230,11 +217,31 @@ function renderizarEmpresas() {
 
     const empresas = [...new Set(dados.map(d => d.empresa))];
 
-    if (!empresaSelecionada && empresas.length > 0) {
-        empresaSelecionada = empresas[0];
-    }
-
     container.innerHTML = "";
+
+    // Botão para selecionar todas as empresas
+    const btnTodas = document.createElement("button");
+
+    btnTodas.type = "button";
+
+    const todasSelecionadas = empresaSelecionada === "";
+
+    btnTodas.className = todasSelecionadas
+        ? "min-h-11 rounded-lg border border-light-blue bg-light-blue/10 px-4 text-sm font-semibold text-white cursor-pointer transition-element text-left"
+        : "min-h-11 rounded-lg bg-main-blue border border-white/15 px-4 text-sm text-white/70 hover:text-white cursor-pointer transition-element text-left";
+
+    btnTodas.textContent = "Todas as empresas";
+
+    btnTodas.addEventListener("click", () => {
+        empresaSelecionada = "";
+        equipamentoSelecionado = "";
+
+        renderizarEmpresas();
+        renderizarEquipamentos();
+        atualizarResumoRelatorio();
+    });
+
+    container.appendChild(btnTodas);
 
     empresas.forEach(empresa => {
         const btn = document.createElement("button");
@@ -251,9 +258,11 @@ function renderizarEmpresas() {
 
         btn.addEventListener("click", () => {
             empresaSelecionada = empresa;
+            equipamentoSelecionado = "";
 
             renderizarEmpresas();
             renderizarEquipamentos();
+            atualizarResumoRelatorio();
         });
 
         container.appendChild(btn);
@@ -283,9 +292,16 @@ function gerarCsvRelatorio() {
         ...metricas.map(m => item[m.toLowerCase()] ?? "")
     ]);
 
+    const escaparCampoCsv = valor => {
+        const texto = String(valor ?? "");
+        return /[;"\r\n]/.test(texto)
+            ? `"${texto.replace(/"/g, '""')}"`
+            : texto;
+    };
+
     const csvConteudo = [cabecalho, ...linhas]
-        .map(linha => linha.join(";"))
-        .join("\n");
+        .map(linha => linha.map(escaparCampoCsv).join(";"))
+        .join("\r\n");
 
     const blob = new Blob(
         ["\uFEFF" + csvConteudo],
@@ -835,31 +851,35 @@ function renderizarHomeHolistica(dadosHome) {
         }
     }
 
-   
+
 }
 
 async function inicializarHome() {
     const gridHome = document.getElementById("grid-esferas-home");
     if (!gridHome) return;
 
-    if (typeof apiFetch !== "function") return;
+    try {
+        // home.html fica em gerente/ e o JSON demonstrativo em gerente/home/.
+        const resposta = await fetch("./home/home-dados-mock.json", { cache: "no-store" });
+        if (!resposta.ok) {
+            throw new Error("Não foi possível carregar home-dados-mock.json (HTTP " + resposta.status + ").");
+        }
 
-    const resposta = await chamarApi("/thabata/home", "GET");
+        const dadosMock = await resposta.json();
+        renderizarHomeHolistica(dadosMock);
 
-    if (resposta.status === 401) return;
+        window.addEventListener("resize", () => {
+            const atual = normalizarDadosHome(dadosMock);
+            renderizarGraficoSlas(atual.slas);
+            renderizarGraficoChamados(atual.chamados);
+        });
 
-    if (!resposta.ok || !resposta.dados) {
+        const referenciaEl = document.getElementById("referencia");
+        if (referenciaEl) referenciaEl.textContent = "Dados demonstrativos (mock)";
+    } catch (erro) {
+        console.error("Erro ao carregar mock da Home:", erro);
         mostrarErroHome();
-        return;
     }
-
-    renderizarHomeHolistica(resposta.dados);
-
-    window.addEventListener("resize", () => {
-        const atual = normalizarDadosHome(resposta.dados);
-        renderizarGraficoSlas(atual.slas);
-        renderizarGraficoChamados(atual.chamados);
-    });
 }
 
 function mostrarErroHome() {
@@ -886,3 +906,4 @@ document.addEventListener("DOMContentLoaded", () => {
     inicializarHome();
     inicializarRelatorio();
 });
+
